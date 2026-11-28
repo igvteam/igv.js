@@ -250,7 +250,8 @@ function renderAminoAcidSequence(ctx, strand, exons, exonIndex, bpStart, bpPerPi
             }
             triplet += sequence
         }
-        return translationDict[plusStrand ? triplet : reverseComplementSequence(triplet)]
+        const codon = plusStrand ? triplet : reverseComplementSequence(triplet)
+        return translationDict[codon.toUpperCase()]
     }
 
     const exon = exons[exonIndex]
