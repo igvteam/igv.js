@@ -9,6 +9,7 @@ import C2S from "./canvas2svg.js"
 import {getTrack, knownTrackTypes} from "./trackFactory.js"
 import XMLSession from "./session/igvXmlSession.js"
 import {resolveSessionURLs} from "./session/resolveSessionURLs.js"
+import {flattenPanels} from "./session/flattenPanels.js"
 import GenomeUtils from "./genome/genomeUtils.js"
 import ReferenceFrame, {createReferenceFrameList} from "./referenceFrame.js"
 import {createColumn, doAutoscale} from "./util/igvUtils.js"
@@ -529,7 +530,7 @@ class Browser {
 
         // Tracks.  Start with genome tracks, if any, then append session tracks
         const genomeTracks = genomeConfig.tracks || []
-        const trackConfigurations = session.tracks ? genomeTracks.concat(session.tracks) : genomeTracks
+        const trackConfigurations = session.tracks ? genomeTracks.concat(flattenPanels(session.tracks)) : genomeTracks
 
         // Ensure that we always have a sequence track with no explicit URL (=> the reference genome sequence track)
         const pushSequenceTrack = trackConfigurations.filter(track => 'sequence' === track.type && !track.url && !track.fastaURL).length === 0
