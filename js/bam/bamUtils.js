@@ -32,7 +32,7 @@ const textDecoder = new TextDecoder()
 
 const DEFAULT_ALLELE_FREQ_THRESHOLD = 0.2
 const DEFAULT_SAMPLING_WINDOW_SIZE = 100
-const DEFAULT_SAMPLING_DEPTH = 500
+export const DEFAULT_SAMPLING_DEPTH = 1000
 const MAXIMUM_SAMPLING_DEPTH = 10000
 
 const BamUtils = {
