@@ -183,7 +183,7 @@ class CramReader {
                 if (message && message.indexOf("MD5") >= 0) {
                     message = "Sequence mismatch. Is this the correct genome for the loaded CRAM?"
                 }
-                this.browser.alert.present(new Error(message))
+                this.browser?.alert?.present?.(new Error(message))
                 throw error
             }
         }
