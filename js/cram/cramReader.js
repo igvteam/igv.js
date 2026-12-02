@@ -51,7 +51,11 @@ class CramReader {
             const genome = this.genome
             const header = await this.getHeader()
             const chr = genome.getChromosomeName(header.indexToChr[seqID])
-            return this.genome.getSequence(chr, start - 1, end)
+            const sequence = await genome.getSequence(chr, start - 1, end)
+            if (sequence == null) {
+                throw new Error(`No reference sequence available for ${chr}:${start}-${end}. Check the selected genome and reference data.`)
+            }
+            return sequence
         }
     }
 
