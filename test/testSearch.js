@@ -102,6 +102,28 @@ suite("testSearch", function () {
         assert.equal(locus3.name, 'MUC1')
     })
 
+    test("use a literal percent-bearing chromosome before searching features", async function () {
+        const queries = []
+        const chromosome = {name: "panel%20test", bpLength: 40}
+        const browser = {
+            config: {search: false},
+            genome: {
+                loadChromosome: async name => name === chromosome.name ? chromosome : undefined,
+                getManeTranscript: async name => {
+                    queries.push(name)
+                    return name === "MARKER%21" ? {chr: chromosome.name, start: 1, end: 4} : undefined
+                },
+            },
+            tracks: [],
+            isSoftclipped: () => false,
+        }
+
+        assert.deepEqual(await search(browser, "panel%20test"), [{chr: chromosome.name, start: 0, end: 40}])
+        assert.deepEqual(queries, [])
+        assert.deepEqual(await search(browser, "marker%21"), [{chr: chromosome.name, start: 1, end: 4, name: "MARKER%21"}])
+        assert.deepEqual(queries, ["MARKER%21"])
+    })
+
     test("search name with spaces from bed file", async function () {
 
         const config = {
