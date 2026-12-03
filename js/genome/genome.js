@@ -100,7 +100,7 @@ class Genome {
         // Load cytobands.  This is optional but required to support the ideogram.  Only needed for whole genome view
         if (false !== config.showIdeogram && false !== config.wholeGenomeView) {
             if (config.cytobandURL) {
-                this.cytobandSource = new CytobandFile(config.cytobandURL, Object.assign({}, config))
+                this.cytobandSource = new CytobandFile(config.cytobandURL, Object.assign({}, config), this)
             } else if (config.cytobandBbURL) {
                 this.cytobandSource = new CytobandFileBB(config.cytobandBbURL, Object.assign({}, config), this)
             }
