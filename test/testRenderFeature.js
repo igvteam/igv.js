@@ -63,15 +63,15 @@ suite("testRenderFeature", function () {
         exons: [{start: 0, end: 6, readingFrame: 0}]
     }
 
-    function aminoAcidsDrawnWith(axis) {
+    function aminoAcidsDrawnWith(axis, sequence = "ATGTAA", strand = "+") {
         const ctx = new RecordingContext()
         const bpPerPixel = 0.1
         const options = Object.assign(drawOptions(axis), {
             bpPerPixel,
             drawLabel: false,
-            sequenceInterval: new SequenceInterval("chr1", 0, 6, "ATGTAA")
+            sequenceInterval: new SequenceInterval("chr1", 0, 6, sequence)
         })
-        renderFeature.call(track, codingFeature, 0, bpPerPixel, 100, ctx, options)
+        renderFeature.call(track, {...codingFeature, strand}, 0, bpPerPixel, 100, ctx, options)
         return ctx.texts
     }
 
@@ -85,6 +85,13 @@ suite("testRenderFeature", function () {
         const [m, stop] = aminoAcidsDrawnWith("y")
         assert.deepEqual([m.text, m.scaleX, m.x], ["M", -1, 18])
         assert.deepEqual([stop.text, stop.scaleX, stop.x], ["*", -1, 48])
+    })
+
+    test("amino acids are drawn for lowercase and mixed-case sequence on both strands", function () {
+        for (const [strand, sequence] of [["+", "atgTaA"], ["-", "ttacat"]]) {
+            const letters = aminoAcidsDrawnWith(undefined, sequence, strand).map(t => t.text)
+            assert.deepEqual(letters, ["M", "*"])
+        }
     })
 
     // A codon split at an exon edge is completed from the neighbouring exon.  When there is no neighbour, as at the
