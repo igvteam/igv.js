@@ -51,6 +51,12 @@ async function search(browser, string) {
             if (locusObject) {
                 chromosome = await browser.genome.loadChromosome(locusObject.chr)
             }
+        } else if (locus.includes("%")) {
+            // A percent escape can be part of a literal reference name.
+            chromosome = await browser.genome.loadChromosome(locus)
+            if (chromosome) {
+                locusObject = {chr: chromosome.name}
+            }
         }
 
         if (!chromosome) {
