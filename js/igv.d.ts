@@ -217,6 +217,10 @@ export namespace Tracks {
         altColor?: string,
         guidelines?: { color: string, y: number, dotted: boolean }[];
         graphType?: "points" | "bar" | "line" | "heatmap" | "dynseq"
+        /** Diameter in CSS pixels for point markers. */
+        pointSize?: number;
+        /** Minimum horizontal hit tolerance in CSS pixels for standalone WIG tracks. */
+        clickTolerance?: number;
         flipAxis?: boolean;
         windowFunction?: "mean" | "max" | "min";
 

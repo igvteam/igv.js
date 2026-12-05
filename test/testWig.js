@@ -14,6 +14,7 @@ suite("testWig", function () {
         const features = [feature]
         const track = new WigTrack({featureSource: {}, graphType: "points", pointSize: 10, max: 10}, {genome})
         const bars = new WigTrack({featureSource: {}, max: 10}, {genome})
+        const barsWithTolerance = new WigTrack({featureSource: {}, clickTolerance: 8, max: 10}, {genome})
 
         for (const bpPerPixel of [0.2, 5, 20]) {
             let marker
@@ -36,12 +37,34 @@ suite("testWig", function () {
 
             assert.deepEqual(bars.clickedFeatures(clickAt(0)), [feature])
             assert.deepEqual(bars.clickedFeatures(clickAt(4)), [])
+            assert.deepEqual(barsWithTolerance.clickedFeatures(clickAt(7)), [feature])
+            assert.deepEqual(barsWithTolerance.clickedFeatures(clickAt(12)), [])
             assert.deepEqual(track.clickedFeatures(clickAt(-4)), [feature])
             assert.deepEqual(track.clickedFeatures(clickAt(4)), [feature])
             assert.deepEqual(track.clickedFeatures(clickAt(5.5)), [])
             assert.isNotEmpty(track.popupData(clickAt(4)))
             assert.deepEqual(track.popupData(clickAt(5.5)), [])
         }
+
+        const clickAtBase = genomicLocation => ({
+            genomicLocation,
+            referenceFrame: {bpPerPixel: 0.02},
+            viewport: {cachedFeatures: features}
+        })
+        assert.deepEqual(track.clickedFeatures(clickAtBase(501.15)), [feature])
+        assert.deepEqual(track.clickedFeatures(clickAtBase(501.25)), [])
+        assert.equal(feature.value, 6)
+    })
+
+    test("load a WIG track line with a pointSize property", async function () {
+        const featureSource = {
+            async getHeader() {
+                return {graphType: "points", pointSize: "10"}
+            }
+        }
+        const track = new WigTrack({featureSource}, {genome})
+        await track.postInit()
+        assert.equal(track.pointSize, "10")
     })
 
     test("wig fixed step", async function () {

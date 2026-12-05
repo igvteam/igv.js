@@ -109,7 +109,7 @@ class WigTrack extends TrackBase {
         return this._colorScale
     }
 
-    get pointSize() {
+    #pointSize() {
         return this.config.pointSize || 3
     }
 
@@ -316,7 +316,7 @@ class WigTrack extends TrackBase {
                         }
                         IGVGraphics.strokeLine(ctx, x, y, x + width, y, {"fillStyle": color, "strokeStyle": color})
                     } else if (this.graphType === "points") {
-                        const pointSize = this.pointSize
+                        const pointSize = this.#pointSize()
                         const px = x + width / 2
                         IGVGraphics.fillCircle(ctx, px, y, pointSize / 2, {"fillStyle": color, "strokeStyle": color})
 
@@ -506,8 +506,8 @@ class WigTrack extends TrackBase {
     }
 
     clickedFeatures(clickState) {
-        const pointRadius = this.graphType === "points" ? this.pointSize / 2 : 0
-        return super.clickedFeatures(clickState, pointRadius)
+        const pointRadius = this.graphType === "points" ? this.#pointSize() / 2 : 0
+        return super.clickedFeatures(clickState, {pointRadius, clickTolerance: this.config.clickTolerance})
     }
 
     popupData(clickState, features) {
