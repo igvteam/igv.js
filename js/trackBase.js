@@ -345,9 +345,10 @@ class TrackBase {
      * the genomic location.   Overriden by most subclasses.
      *
      * @param clickState
+     * @param {number} pointRadius - Radius in CSS pixels for points drawn at feature midpoints.
      * @returns {[]|*[]}
      */
-    clickedFeatures(clickState) {
+    clickedFeatures(clickState, pointRadius = 0) {
 
         // We use the cached features rather than method to avoid async load.  If the
         // feature is not already loaded this won't work,  but the user wouldn't be mousing over it either.
@@ -360,9 +361,19 @@ class TrackBase {
         const genomicLocation = clickState.genomicLocation
 
         // When zoomed out we need some tolerance around genomicLocation
-        const tolerance = (clickState.referenceFrame.bpPerPixel > 0.2) ? 3 * clickState.referenceFrame.bpPerPixel : 0.2
+        const bpPerPixel = clickState.referenceFrame.bpPerPixel
+        const tolerance = bpPerPixel > 0.2 ? 3 * bpPerPixel : 0.2
         const ss = genomicLocation - tolerance
         const ee = genomicLocation + tolerance
+
+        const pointTolerance = pointRadius * bpPerPixel
+        if (Number.isFinite(pointTolerance) && pointTolerance > tolerance) {
+            return FeatureUtils.findOverlapping(features, genomicLocation - pointTolerance, genomicLocation + pointTolerance)
+                .filter(({start, end}) => (
+                    (start <= ee && end > ss) || Math.abs((start + end) / 2 - genomicLocation) <= pointTolerance
+                ))
+        }
+
         return (FeatureUtils.findOverlapping(features, ss, ee))
     }
 
