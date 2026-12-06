@@ -8,16 +8,26 @@ class CytobandFile {
     cytobands = new Map()
     #loading
 
-    constructor(url, config) {
+    constructor(url, config, genome) {
         this.url = url;
         this.config = config;
+        this.genome = genome
     }
 
     async getCytobands(chr) {
         // The file is loaded once, on first use; a failed load is not retried
         this.#loading ??= this.#loadCytobands()
         await this.#loading
-        return this.cytobands.get(chr)
+        const bands = this.cytobands.get(chr)
+        if (bands) return bands
+
+        const aliasRecord = await this.genome?.getAliasRecord(chr)
+        if (aliasRecord) {
+            for (const name of Object.values(aliasRecord)) {
+                const matching = this.cytobands.get(name)
+                if (matching) return matching
+            }
+        }
     }
 
 

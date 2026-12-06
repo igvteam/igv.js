@@ -16,6 +16,7 @@ suite("test cytobands", function () {
         const cytobands = await src.getCytobands("chrX")
         const last = cytobands[cytobands.length-1];
         assert.equal(22422827, last.end)
+        assert.strictEqual(await src.getCytobands("23"), cytobands)
 
     })
 
