@@ -1,5 +1,6 @@
 import "./utils/mockObjects.js"
 import FeatureSource from "../js/feature/featureSource.js"
+import WigTrack from "../js/feature/wigTrack.js"
 import {assert} from 'chai'
 import {createGenome} from "./utils/MockGenome.js"
 import {summarizeData} from "../js/feature/wigSummary.js"
@@ -7,6 +8,64 @@ import {summarizeData} from "../js/feature/wigSummary.js"
 const genome = createGenome()
 
 suite("testWig", function () {
+
+    test("click configured WIG point markers at different zoom levels", function () {
+        const feature = {chr: "chr1", start: 500, end: 501, value: 6}
+        const features = [feature]
+        const track = new WigTrack({featureSource: {}, graphType: "points", pointSize: 10, max: 10}, {genome})
+        const bars = new WigTrack({featureSource: {}, max: 10}, {genome})
+        const barsWithTolerance = new WigTrack({featureSource: {}, clickTolerance: 8, max: 10}, {genome})
+
+        for (const bpPerPixel of [0.2, 5, 20]) {
+            let marker
+            const context = {
+                save() {},
+                restore() {},
+                beginPath() {},
+                arc(x, y, radius) {
+                    marker = {x, radius}
+                },
+                fill() {}
+            }
+            track.draw({features, context, bpStart: 480, bpPerPixel, pixelWidth: 400, pixelHeight: 50})
+            assert.equal(marker.radius, 5)
+            const clickAt = (offset) => ({
+                genomicLocation: 480 + (marker.x + offset) * bpPerPixel,
+                referenceFrame: {bpPerPixel},
+                viewport: {cachedFeatures: features}
+            })
+
+            assert.deepEqual(bars.clickedFeatures(clickAt(0)), [feature])
+            assert.deepEqual(bars.clickedFeatures(clickAt(4)), [])
+            assert.deepEqual(barsWithTolerance.clickedFeatures(clickAt(7)), [feature])
+            assert.deepEqual(barsWithTolerance.clickedFeatures(clickAt(12)), [])
+            assert.deepEqual(track.clickedFeatures(clickAt(-4)), [feature])
+            assert.deepEqual(track.clickedFeatures(clickAt(4)), [feature])
+            assert.deepEqual(track.clickedFeatures(clickAt(5.5)), [])
+            assert.isNotEmpty(track.popupData(clickAt(4)))
+            assert.deepEqual(track.popupData(clickAt(5.5)), [])
+        }
+
+        const clickAtBase = genomicLocation => ({
+            genomicLocation,
+            referenceFrame: {bpPerPixel: 0.02},
+            viewport: {cachedFeatures: features}
+        })
+        assert.deepEqual(track.clickedFeatures(clickAtBase(501.15)), [feature])
+        assert.deepEqual(track.clickedFeatures(clickAtBase(501.25)), [])
+        assert.equal(feature.value, 6)
+    })
+
+    test("load a WIG track line with a pointSize property", async function () {
+        const featureSource = {
+            async getHeader() {
+                return {graphType: "points", pointSize: "10"}
+            }
+        }
+        const track = new WigTrack({featureSource}, {genome})
+        await track.postInit()
+        assert.equal(track.pointSize, "10")
+    })
 
     test("wig fixed step", async function () {
 
