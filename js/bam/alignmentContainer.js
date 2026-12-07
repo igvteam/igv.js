@@ -1,6 +1,7 @@
 import PairedAlignment from "./pairedAlignment.js"
 import BaseModificationCounts from "./mods/baseModificationCounts.js"
 import BamAlignmentRow from "./bamAlignmentRow.js"
+import {DEFAULT_SAMPLING_DEPTH} from "./bamUtils.js"
 import {isNumber} from "../util/igvUtils.js"
 
 const alignmentSpace = 2
@@ -30,7 +31,7 @@ class AlignmentContainer {
 
         this.alleleFreqThreshold = alleleFreqThreshold === undefined ? 0.2 : alleleFreqThreshold
         this.samplingWindowSize = samplingWindowSize || 100
-        this.samplingDepth = samplingDepth || 1000
+        this.samplingDepth = samplingDepth || DEFAULT_SAMPLING_DEPTH
 
         this.chr = chr
         this.start = Math.floor(start)
