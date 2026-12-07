@@ -35,6 +35,14 @@ class FeatureTrack extends TrackBase {
         // Obscure option, not common or supoorted, included for backward compatibility
         this.labelDisplayMode = config.labelDisplayMode
 
+        const {hoverText} = config
+        if (typeof hoverText === "function") {
+            this.hoverText = clickState => {
+                const feature = this.clickedFeatures(clickState)[0]
+                return feature ? hoverText.call(config, feature._f || feature) : undefined
+            }
+        }
+
         if (config._featureSource) {
             this.featureSource = config._featureSource
             delete config._featureSource

@@ -195,6 +195,8 @@ export namespace Tracks {
         nameField?: string;
         maxRows?: number;
         filterTypes?: string[];
+        /** Plain text to display when the pointer is over an annotation feature. */
+        hoverText?: (feature: Record<string, unknown>) => string | undefined;
         color?: string | ((feature: {
             chr: string;
             getAttributeValue: (name: string) => string;
