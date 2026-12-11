@@ -43,5 +43,35 @@ suite("testSequenceUtils", function () {
 
     })
 
+    test("Complement IUPAC ambiguity codes", function () {
+
+        // W (A|T) and S (C|G) are self-complementary
+        assert.equal(complementBase('W'), 'W')
+        assert.equal(complementBase('w'), 'w')
+        assert.equal(complementBase('S'), 'S')
+        assert.equal(complementBase('s'), 's')
+
+        const expected = {
+            R: 'Y', Y: 'R',
+            K: 'M', M: 'K',
+            B: 'V', V: 'B',
+            D: 'H', H: 'D',
+            W: 'W', S: 'S',
+            N: 'N'
+        }
+        for (const [base, comp] of Object.entries(expected)) {
+            assert.equal(complementBase(base), comp, base)
+            assert.equal(complementBase(base.toLowerCase()), comp.toLowerCase(), base.toLowerCase())
+        }
+
+        assert.equal(complementSequence("ACGTRYKMBVDHWSN"), "TGCAYRMKVBHDWSN")
+        assert.equal(complementSequence("acgtrykmbvdhwsn"), "tgcayrmkvbhdwsn")
+        assert.equal(complementSequence("WSws"), "WSws")
+
+        assert.equal(reverseComplementSequence("ACGTRYKMBVDHWSN"), "NSWDHBVKMRYACGT")
+        assert.equal(reverseComplementSequence("acgtrykmbvdhwsn"), "nswdhbvkmryacgt")
+        assert.equal(reverseComplementSequence("AWSG"), "CSWT")
+    })
+
 
 })
