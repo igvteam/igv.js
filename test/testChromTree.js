@@ -38,22 +38,28 @@ suite("test bbChromTree", function () {
     })
 
     /**
-     * Test a BB file with a very large chrom tree (> 7 million contigs).  The main point of this test is to insure
-     * the calculation of the estimated genome size works.  The accuracy of the estimate is not crucial, the main
-     * point is to test the function returns in reasonable time
-     * Actual size = 5335596729
+     * Test a BB file with a very large chrom tree (> 7 million contigs).  The estimate must be made from a sample
+     * of the tree, not by reading all of it, and scaled by the item count in the tree header.  The accuracy of the
+     * estimate is not crucial.  Actual size = 5335596729
+     *
+     * The file is the header and a pruned chrom tree (no data) of
+     * https://hgdownload.soe.ucsc.edu/hubs/GCA/004/027/955/GCA_004027955.1/GCA_004027955.1.chromAlias.bb
+     * The bigBed and tree headers, which give the item count of the whole tree, are unchanged.  The root keeps 2 of
+     * its 118 children and each of those keeps 30 of its 256 leaves, evenly spaced, with the offsets in those 3
+     * nodes rewritten.  The 60 leaf nodes, 15360 contigs, are unchanged.
      */
     test("Large genome size estimate", async function () {
 
-        this.timeout(10000)
-        const url = "https://hgdownload.soe.ucsc.edu/hubs/GCA/004/027/955/GCA_004027955.1/GCA_004027955.1.chromAlias.bb"
-        const bbChromTree = new ChromTree(url, {}, 738 )
+        const url = "test/data/bb/GCA_004027955.1.chromAlias.chromTree.bb"
+        const bbChromTree = new ChromTree(url, {}, 738)
         await bbChromTree.init()
         assert.equal(bbChromTree.getItemCount(), 7677333)
-        const time = Date.now()
-        const estSize = await bbChromTree.estimateGenomeSize();
-        const dt = Date.now() - time
-        assert.ok(dt < 10000, "Estimate took too long: " + dt);
+        const estSize = await bbChromTree.estimateGenomeSize()
+        const ratio = estSize / 5335596729
+        assert.ok(ratio > 0.25 && ratio < 4, "Estimate is off by more than a factor of 4: " + estSize)
+
+        // Sampling stops after 10000 contigs: the root, its 2 children, and 40 of the 60 leaves
+        assert.equal(bbChromTree.bpTree.nodeCache.size, 43)
 
     })
 
