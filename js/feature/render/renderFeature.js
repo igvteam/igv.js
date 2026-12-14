@@ -19,8 +19,9 @@ function calculateFeatureCoordinates(feature, bpStart, xScale) {
     let pw = px1 - px
 
     if (pw < 3) {
+        px -= (3 - pw) / 2
         pw = 3
-        px -= 1.5
+        px1 = px + pw
     }
 
     return {
