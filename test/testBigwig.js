@@ -9,15 +9,20 @@ suite("testBigWig", function () {
 
     /**
      * Test a BW file with an unusual layout (chromTree after full data).
+     *
+     * The file is made from https://data.broadinstitute.org/igvdata/test/data/bb/chromTreeTest.bigwig, 60 MB with
+     * the chromosome tree after the data.  It has the original header, total summary, and chromosome tree, with the
+     * tree still after the data section, but the data section is empty (no data blocks, an R tree index with no
+     * items, no zoom levels), and the offsets in the header are rewritten to match.
      */
     test("chromTree", async function () {
 
-        this.timeout(30000)
-
-        const url = "https://data.broadinstitute.org/igvdata/test/data/bb/chromTreeTest.bigwig"
+        const url = "test/data/bb/chromTreeAfterData.bw"
         const bwReader = new BWReader({url: url})
         const header = await bwReader.loadHeader()
         assert.ok(header)
+        assert.ok(header.chromTreeOffset > header.fullDataOffset)
+        assert.equal(bwReader.chromTree.getItemCount(), 6)
     })
 
     test("bigwig", async function () {

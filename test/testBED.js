@@ -342,14 +342,13 @@ suite("testBed", function () {
 
     test("Whole genome", async function () {
 
-        this.timeout(20000)
-
-        // Need an actual genome object for this test, not a mock object
+        // Need an actual genome object for this test, not a mock object.  The 2bit file is the first 10487 bytes
+        // (header and sequence index, no sequence) of https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.2bit
         const genome = await Genome.createGenome({
             id: "hg38",
             name: "Human (GRCh38/hg38)",
-            fastaURL: "https://s3.dualstack.us-east-1.amazonaws.com/igv.broadinstitute.org/genomes/seq/hg38/hg38.fa",
-            indexURL: "https://s3.dualstack.us-east-1.amazonaws.com/igv.broadinstitute.org/genomes/seq/hg38/hg38.fa.fai"
+            twoBitURL: "test/data/twobit/hg38.index.2bit",
+            chromSizesURL: "test/data/genomes/hg38.chrom.sizes"
         })
 
         const featureSource = FeatureSource({

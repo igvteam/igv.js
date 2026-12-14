@@ -78,11 +78,16 @@ suite("testTwobit", function () {
     })
 
 
+    /**
+     * The file is a pruned copy of
+     * https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/twobit/GCA_004363605.1.2bit.bpt
+     * (29 MB, 1243540 keys in a tree 3 levels deep).  The header is unchanged.  The root and each second level node
+     * keep 2 of their children, the one on the search path for the key below and a sibling next to it, with the
+     * child offsets rewritten.  The 4 leaf nodes, 1024 keys, are unchanged.
+     */
     test("twobit .bpt index", async function () {
 
-        this.timeout(20000)
-
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/twobit/GCA_004363605.1.2bit.bpt"
+        const url = "test/data/twobit/GCA_004363605.1.pruned.2bit.bpt"
         const bpTree = await BPTree.loadBpTree(url, {}, 0)
         assert.ok(bpTree)
 

@@ -184,11 +184,14 @@ table chromatinInteract
         assert.equal(r2s.description, 'Orientation of upper/this region: + or -.  Use . if not applicable')
     })
 
+    /**
+     * The file is an excerpt of https://hgdownload.soe.ucsc.edu/gbdb/hg38/bbi/clinvar/clinvarMain.bb with the
+     * original header, autoSql, and chromosome tree, the one data block (512 features) that overlaps the query, an
+     * R tree index rebuilt for that block, and no zoom levels or extra indexes.
+     */
     test("clinvar", async function () {
 
-        this.timeout(20000)
-
-        const url = "https://hgdownload.soe.ucsc.edu/gbdb/hg38/bbi/clinvar/clinvarMain.bb",
+        const url = "test/data/bb/clinvarMain.chr22.bb",
             chr = "chr22",
             start = 23786974,
             end = 23787050

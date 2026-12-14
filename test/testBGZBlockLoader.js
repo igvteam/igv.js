@@ -1,18 +1,20 @@
 import "./utils/mockObjects.js"
 import BGZBlockLoader, {inflateBlocks, findBlockBoundaries} from "../js/bam/bgzBlockLoader.js"
 import {assert} from 'chai'
+import {readFile} from 'node:fs/promises'
 
 const inflatedBlockSize = 65536
+
+// The first 135452 bytes (31 bgzip blocks, the last starting at 131295) of
+// https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz
+const gtfURL = "test/data/tabix/sorted.genes.head.gtf.gz"
 
 suite("test BGZBlockLoader", function () {
 
     test("inflate blocks", async function () {
 
-        this.timeout(20000)
-
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
-        const response = await fetch(url)
-        const arrayBuffer = await response.arrayBuffer()
+        const buffer = await readFile(gtfURL)
+        const arrayBuffer = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength)
 
         // Block positions: 113873, 118394, 122728, 127139, 131295
         // Inflate all blocks
@@ -36,7 +38,7 @@ suite("test BGZBlockLoader", function () {
     test("load individual blocks", async function () {
 
         const config = {
-            url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
+            url: gtfURL
         }
 
         const positions = [113873, 118394, 122728, 127139, 131295]
@@ -54,7 +56,7 @@ suite("test BGZBlockLoader", function () {
         const startBlock = 113873
         const endBlock = 131295
         const config = {
-            url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
+            url: gtfURL
         }
 
         const loader = new BGZBlockLoader(config)
@@ -70,7 +72,7 @@ suite("test BGZBlockLoader", function () {
     test("cache - inner overlap", async function () {
 
         const config = {
-            url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
+            url: gtfURL
         }
 
         const loader = new BGZBlockLoader(config)
@@ -94,7 +96,7 @@ suite("test BGZBlockLoader", function () {
 
 
         const config = {
-            url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
+            url: gtfURL
         }
 
         const loader = new BGZBlockLoader(config)
@@ -117,7 +119,7 @@ suite("test BGZBlockLoader", function () {
     test("cache - overlap right", async function () {
 
         const config = {
-            url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
+            url: gtfURL
         }
 
         const loader = new BGZBlockLoader(config)
@@ -142,7 +144,7 @@ suite("test BGZBlockLoader", function () {
     test("cache - outer overlap", async function () {
 
         const config = {
-            url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz"
+            url: gtfURL
         }
 
         const loader = new BGZBlockLoader(config)

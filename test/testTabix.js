@@ -26,14 +26,17 @@ suite("testTabix", function () {
 
     test("TBI index - aliasing", async function () {
 
+        // The data file is the first 135452 bytes (31 bgzip blocks, chromosome 1 to 8.88 Mb) of
+        // https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz
+        // and the index is the index of the whole file, so the query must end before the data does.
         const chr = "chr1",
             start = 0,
-            end = 43409221
+            end = 8000000
 
         const source = new TextFeatureSource({
                 format: "gtf",
-                url: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz",
-                indexURL: "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/tabix/sorted.genes.gtf.gz.tbi"
+                url: "test/data/tabix/sorted.genes.head.gtf.gz",
+                indexURL: "test/data/tabix/sorted.genes.gtf.gz.tbi"
             },
             createGenome('ucsc'))
 

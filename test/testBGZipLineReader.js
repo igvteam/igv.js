@@ -32,10 +32,10 @@ suite("testBGZipLineReader", function () {
 
     test("1kg VCF", async function () {
 
-        this.timeout(10000)
-
+        // The first 64307 bytes (6 bgzip blocks, 2793 lines) of
+        // https://s3.amazonaws.com/1000genomes/release/20130502/ALL.wgs.phase3_shapeit2_mvncall_integrated_v5b.20130502.sites.vcf.gz
         const config = {
-            url: 'https://s3.amazonaws.com/1000genomes/release/20130502/ALL.wgs.phase3_shapeit2_mvncall_integrated_v5b.20130502.sites.vcf.gz',
+            url: 'test/data/vcf/1kg.sites.head.vcf.gz',
             bgzip: true
         }
 
