@@ -22,18 +22,18 @@ suite("test bbChromTree", function () {
     
 
     /**
-     * Test a BB file with a small large chrom tree (24 contigs).  The estimate should be the exact size.
+     * Test a BB file with a small chrom tree (24 contigs), which fits in a single leaf node.  The estimate should
+     * be the exact size.  The file is the first 2204 bytes (header and chrom tree, no data) of
+     * https://hgdownload.soe.ucsc.edu/gbdb/hs1/ncbiRefSeq/ncbiRefSeqCurated.bb
      */
-    test("Larenome size estimate", async function () {
+    test("Small genome size estimate", async function () {
 
-        this.timeout(10000)
-        const url = "https://hgdownload.soe.ucsc.edu/gbdb/hs1/ncbiRefSeq/ncbiRefSeqCurated.bb"
-        const bbChromTree = new ChromTree(url, {}, 1752 )
+        const url = "test/data/bb/hs1.ncbiRefSeqCurated.chromTree.bb"
+        const bbChromTree = new ChromTree(url, {}, 1856)
         await bbChromTree.init()
         assert.equal(bbChromTree.getItemCount(), 24)
-        const estSize = await bbChromTree.estimateGenomeSize();
-        const ratio =  estSize / 5335596728;
-        assert.ok(ratio > 0.05 && ratio < 20);
+        const estSize = await bbChromTree.estimateGenomeSize()
+        assert.equal(estSize, 3117275501)
 
     })
 
