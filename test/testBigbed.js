@@ -203,12 +203,15 @@ table chromatinInteract
     /**
      * File written by an early version of bedToBigBed, definedFieldCount == 0 in the header.  See
      * https://github.com/igvteam/igv/issues/1903
+     *
+     * The file is an excerpt of
+     * https://ftp.ebi.ac.uk/pub/databases/ensembl/encode/integration_data_jan2011/byDataType/openchrom/jan2011/fdrPeaks/wgEncodeDukeDnase8988T.fdr01peaks.hg19.bb
+     * with the original header, autoSql, and chromosome tree, the data blocks for chr21 only, an R tree index
+     * rebuilt for those blocks, and no zoom levels.  The total summary still describes the whole file.
      */
     test("no definedFieldCount", async function () {
 
-        this.timeout(20000)
-
-        const url = "https://ftp.ebi.ac.uk/pub/databases/ensembl/encode/integration_data_jan2011/byDataType/openchrom/jan2011/fdrPeaks/wgEncodeDukeDnase8988T.fdr01peaks.hg19.bb",
+        const url = "test/data/bb/noDefinedFieldCount.bb",
             chr = "chr21",
             start = 9437000,
             end = 9438000
