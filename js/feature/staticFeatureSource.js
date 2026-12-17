@@ -83,6 +83,7 @@ class StaticFeatureSource extends BaseFeatureSource {
             this.featureMap = new Map()
         }
         const searchableFields = config.searchableFields || ["name"]
+        const isPreferred = this.searchPreference()
         for (let feature of featureList) {
             for (let field of searchableFields) {
                 let key
@@ -96,7 +97,7 @@ class StaticFeatureSource extends BaseFeatureSource {
                 if (key) {
                     key = key.replaceAll(' ', '+')
                     const current = this.featureMap.get(key.toUpperCase())
-                    if (current && ((current.end - current.start) > (feature.end - feature.start))) continue
+                    if (current && !isPreferred(feature, current)) continue
                     this.featureMap.set(key.toUpperCase(), feature)
                 }
             }

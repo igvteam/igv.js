@@ -6,6 +6,25 @@ class BaseFeatureSource {
     }
 
 
+    /**
+     * Return a function to choose between 2 features with the same name when indexing features for search.  Features on
+     * the main chromosomes (those in the whole genome view) are preferred over others, for example copies of a gene on
+     * alt and patch scaffolds, then the longest feature is preferred.
+     *
+     * @returns {function(feature, current): boolean} returns true if feature should replace current
+     */
+    searchPreference() {
+        const mainChromosomes = new Set(this.genome?.wgChromosomeNames)
+        const isMain = (chr) => mainChromosomes.has(chr) || mainChromosomes.has(this.genome.getChromosomeName(chr))
+        return (feature, current) => {
+            if (mainChromosomes.size > 0 && feature.chr !== current.chr) {
+                const main = isMain(feature.chr)
+                if (main !== isMain(current.chr)) return main
+            }
+            return !(feature.end - feature.start < current.end - current.start)
+        }
+    }
+
     // Return the next feature whose start is > position.
     async nextFeature(chr, position, direction, visibilityWindow) {
 
