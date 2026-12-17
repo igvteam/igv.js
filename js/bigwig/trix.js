@@ -105,6 +105,10 @@ export default class Trix {
             if (trimmedKey < searchWord) {
                 start = value
                 end = value + 65536
+            } else {
+                // Read past the next index entry, blocks can be larger than 65536
+                end = value + 65536
+                break
             }
         }
 
