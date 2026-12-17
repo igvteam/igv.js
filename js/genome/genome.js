@@ -534,6 +534,36 @@ class Genome {
         return null
     }
 
+    /**
+     * Return the differences between the given RefSeq transcript and the reference genome, from the UCSC
+     * "ncbiRefSeqGenomicDiff" file.  Empty if the genome does not define this file, null if it could not be read.
+     *
+     * @param accession  RefSeq accession, including version
+     * @param transcript The transcript feature
+     * @return {Promise<[]|null>}
+     */
+    async getRefseqDiffs(accession, transcript) {
+        if (!this.config?.refseqDiffURL) {
+            return []
+        }
+        try {
+            if (!this.refseqDiffFeatureSource) {
+                this.refseqDiffFeatureSource = new BWSource({url: this.config.refseqDiffURL}, this)
+            }
+            // Extend by 1 base to include zero length records at the transcript ends
+            const features = await this.refseqDiffFeatureSource.getFeatures({
+                chr: transcript.chr,
+                start: Math.max(0, transcript.start - 1),
+                end: transcript.end + 1
+            })
+            const name = accession.toUpperCase()
+            return features.filter(f => f.txName && f.txName.toUpperCase() === name)
+        } catch (e) {
+            console.error("Error fetching RefSeq differences", e)
+            return null
+        }
+    }
+
     loadManeFeatureSource() {
         if (this.config.maneBbURL != null) {
             const bbConfig = {url: this.config.maneBbURL}

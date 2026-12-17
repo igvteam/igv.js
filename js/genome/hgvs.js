@@ -134,9 +134,16 @@ async function search(hgvs, browser) {
         const matcher = positionPart.match(/^(-?\d+)(?:_(-?\d+))?([+-]\d+)?/)
         if (!matcher) return null
 
-        const t1 = parseInt(matcher[1], 10)
+        let t1 = parseInt(matcher[1], 10)
         const t2Str = matcher[2]
-        const t2 = t2Str != null ? parseInt(t2Str, 10) : t1
+        let t2 = t2Str != null ? parseInt(t2Str, 10) : t1
+
+        // Adjust for transcript bases missing from the genome
+        const gaps = await getTranscriptGaps(genome, accession, transcript, false)
+        if (!gaps) return null
+        if (t1 > 0) t1 = removeGaps(t1, gaps)
+        if (t2 > 0) t2 = removeGaps(t2, gaps)
+        if (t1 === undefined || t2 === undefined) return null
 
         // Map both transcript positions to genomic
         let g1 = transcriptPositionToGenomicPosition(transcript, t1)
@@ -168,13 +175,13 @@ async function search(hgvs, browser) {
                 const n1 = parseInt(utr5Matcher[1], 10)
                 const n2Str = utr5Matcher[2]
                 const n2 = n2Str != null ? parseInt(n2Str, 10) : null
-                const firstCodingGenomic = codingToGenomePosition(transcript, 1)
-                if (firstCodingGenomic > 0) {
-                    let g1 = transcript.strand === '+' ? (firstCodingGenomic - n1) : (firstCodingGenomic + n1)
-                    let g2 = g1
-                    if (n2 != null) {
-                        g2 = transcript.strand === '+' ? (firstCodingGenomic - n2) : (firstCodingGenomic + n2)
-                    }
+                const gaps = await getTranscriptGaps(genome, accession, transcript, false)
+                if (!gaps) return null
+                const firstCoding = await firstCodingBase(genome, accession, transcript, gaps)
+                if (firstCoding !== undefined) {
+                    let g1 = utrToGenomicPosition(transcript, firstCoding - n1, gaps)
+                    let g2 = n2 != null ? utrToGenomicPosition(transcript, firstCoding - n2, gaps) : g1
+                    if (g1 <= 0 || g2 <= 0) return null
                     // Apply intronic offset (single value) to both ends if present
                     const offsetStr = utr5Matcher[3]
                     if (offsetStr) {
@@ -197,33 +204,25 @@ async function search(hgvs, browser) {
                 const n1 = parseInt(utr3Matcher[1], 10)
                 const n2Str = utr3Matcher[2]
                 const n2 = n2Str != null ? parseInt(n2Str, 10) : null
-                let codingLen = 0
-                if (transcript.exons) {
-                    for (const exon of transcript.exons) {
-                        codingLen += getCodingLength(exon)
+                const gaps = await getTranscriptGaps(genome, accession, transcript, false)
+                if (!gaps) return null
+                const lastCoding = lastCodingBase(transcript, gaps)
+                if (lastCoding !== undefined) {
+                    let g1 = utrToGenomicPosition(transcript, lastCoding + n1, gaps)
+                    let g2 = n2 != null ? utrToGenomicPosition(transcript, lastCoding + n2, gaps) : g1
+                    if (g1 <= 0 || g2 <= 0) return null
+                    // Apply intronic offset (single value) to both ends if present
+                    const offsetStr = utr3Matcher[3]
+                    if (offsetStr) {
+                        let offset = parseInt(offsetStr, 10)
+                        if (transcript.strand === '-') offset = -offset
+                        g1 += offset
+                        g2 += offset
                     }
-                }
-                if (codingLen > 0) {
-                    const lastCodingGenomic = codingToGenomePosition(transcript, codingLen)
-                    if (lastCodingGenomic > 0) {
-                        let g1 = transcript.strand === '+' ? (lastCodingGenomic + n1) : (lastCodingGenomic - n1)
-                        let g2 = g1
-                        if (n2 != null) {
-                            g2 = transcript.strand === '+' ? (lastCodingGenomic + n2) : (lastCodingGenomic - n2)
-                        }
-                        // Apply intronic offset (single value) to both ends if present
-                        const offsetStr = utr3Matcher[3]
-                        if (offsetStr) {
-                            let offset = parseInt(offsetStr, 10)
-                            if (transcript.strand === '-') offset = -offset
-                            g1 += offset
-                            g2 += offset
-                        }
-                        const start = Math.min(g1, g2)
-                        const endInclusive = Math.max(g1, g2)
-                        const endExclusive = endInclusive + 1
-                        return {resultType: "LOCUS", chr: transcript.chr, start, end: endExclusive}
-                    }
+                    const start = Math.min(g1, g2)
+                    const endInclusive = Math.max(g1, g2)
+                    const endExclusive = endInclusive + 1
+                    return {resultType: "LOCUS", chr: transcript.chr, start, end: endExclusive}
                 }
                 return null
             }
@@ -236,9 +235,14 @@ async function search(hgvs, browser) {
             const c2Str = cpos[2]
             const c2 = c2Str != null ? parseInt(c2Str, 10) : c1
 
-            // Map both coding positions to genomic
-            let g1 = codingToGenomePosition(transcript, c1)
-            let g2 = codingToGenomePosition(transcript, c2)
+            // Map both coding positions to genomic, adjusting for transcript bases missing from the genome
+            const gaps = await getTranscriptGaps(genome, accession, transcript, true)
+            if (!gaps) return null
+            const p1 = removeGaps(c1, gaps)
+            const p2 = removeGaps(c2, gaps)
+            if (p1 === undefined || p2 === undefined) return null
+            let g1 = codingToGenomePosition(transcript, p1)
+            let g2 = codingToGenomePosition(transcript, p2)
             if (g1 <= 0 || g2 <= 0) return null
 
             // Now parse optional intronic offsets for each endpoint separately
@@ -286,16 +290,16 @@ function transcriptPositionToGenomicPosition(transcript, transcriptPos) {
     // Handle positions upstream of transcript start (negative n. values)
     if (transcriptPos <= 0) {
         const d = Math.abs(transcriptPos)
-        return transcript.strand === '+' ? (transcript.getStart() - d) : (transcript.getEnd() + d)
+        return transcript.strand === '+' ? (transcript.start - d) : (transcript.end + d)
     }
 
     const exons = transcript.exons
     if (!exons || exons.length === 0) {
         // No exons, treat as simple feature
         if (transcript.strand === '+') {
-            return transcript.getStart() + transcriptPos - 1
+            return transcript.start + transcriptPos - 1
         } else {
-            return transcript.getEnd() - transcriptPos + 1
+            return transcript.end - transcriptPos + 1
         }
     }
 
@@ -305,20 +309,20 @@ function transcriptPositionToGenomicPosition(transcript, transcriptPos) {
     // Sort exons appropriately based on strand
     const sortedExons = exons.slice()
     if (!positive) {
-        sortedExons.sort((e1, e2) => e2.getStart() - e1.getStart())
+        sortedExons.sort((e1, e2) => e2.start - e1.start)
     } else {
-        sortedExons.sort((e1, e2) => e1.getStart() - e2.getStart())
+        sortedExons.sort((e1, e2) => e1.start - e2.start)
     }
 
     for (const exon of sortedExons) {
-        const exonLength = exon.getEnd() - exon.getStart()
+        const exonLength = exon.end - exon.start
         if (accumulatedLength + exonLength >= transcriptPos) {
             // Position is in this exon
             const offsetInExon = transcriptPos - accumulatedLength - 1
             if (positive) {
-                return exon.getStart() + offsetInExon
+                return exon.start + offsetInExon
             } else {
-                return exon.getEnd() - offsetInExon - 1
+                return exon.end - offsetInExon - 1
             }
         }
         accumulatedLength += exonLength
@@ -326,6 +330,203 @@ function transcriptPositionToGenomicPosition(transcript, transcriptPos) {
 
     // Position beyond transcript end
     return -1
+}
+
+/**
+ * Return the differences in length between the transcript and its genomic exons, in transcription order.  Each gap
+ * is {position, length}, where position is the number of exon bases preceding the difference, and length is the
+ * number of transcript bases missing from the exons at that point (negative if the exons have extra bases).  Returns
+ * null if the differences could not be read, in which case positions are unreliable.
+ *
+ * @param coding if true count coding bases only (c. notation), otherwise all exon bases (n. notation)
+ * @return {Promise<[{position: number, length: number}]|null>}
+ */
+async function getTranscriptGaps(genome, accession, transcript, coding) {
+
+    const exons = transcript.exons
+    if (!exons) return []
+
+    const diffs = await genome.getRefseqDiffs(accession, transcript)
+    if (!diffs) return null
+
+    const gaps = new Map()
+    const addGap = (position, length) => gaps.set(position, (gaps.get(position) || 0) + length)
+
+    const positive = transcript.strand === '+'
+    const introns = new Set()
+    for (const diff of diffs) {
+
+        // Unaligned bases at the start of the transcript, e.g. "Transcript Skip: first213del", c.-183_30del
+        if (diff.name && diff.name.startsWith("Transcript Skip: first")) {
+            if (coding) {
+                const match = diff.hgvsCN.match(/:c\.(?:.*_)?(\d+)del/)
+                if (match) addGap(0, parseInt(match[1], 10))
+            } else {
+                addGap(0, parseInt(diff.txEnd, 10))
+            }
+            continue
+        }
+
+        const txSkipped = parseInt(diff.txSkipped, 10)
+        const gSkipped = parseInt(diff.gSkipped, 10)
+        // Skip base mismatches, and the "shifted" duplicate record of gaps with ambiguous placement
+        if ((txSkipped === 0 && gSkipped === 0) || diff.shiftL !== "0" || diff.shiftR !== "0") {
+            continue
+        }
+
+        let {start, end} = diff
+        let length = txSkipped - gSkipped
+
+        // Gaps are often represented by an intron, which can also exclude a few aligned bases.  Count these
+        // as missing.  An intron can contain more than 1 gap.
+        for (let i = 1; i < exons.length; i++) {
+            const intronStart = exons[i - 1].end
+            const intronEnd = exons[i].start
+            if ((intronStart <= start && end <= intronEnd) || (start < intronEnd && end > intronStart)) {
+                start = Math.min(start, intronStart)
+                end = Math.max(end, intronEnd)
+                if (!introns.has(i)) {
+                    introns.add(i)
+                    length += intronEnd - intronStart
+                }
+                break
+            }
+        }
+
+        let position = 0
+        for (const exon of exons) {
+            if (coding && getCodingLength(exon) === 0) continue
+            const exonStart = coding ? getCodingStart(exon) : exon.start
+            const exonEnd = coding ? getCodingEnd(exon) : exon.end
+            position += Math.max(0, positive ?
+                Math.min(exonEnd, start) - exonStart :
+                exonEnd - Math.max(exonStart, end))
+        }
+        // A gap before the first coding base is in the UTR and does not affect coding positions
+        if (!coding || position > 0) {
+            addGap(position, length)
+        }
+    }
+
+    return Array.from(gaps, ([position, length]) => ({position, length})).sort((a, b) => a.position - b.position)
+}
+
+/**
+ * Convert a 1-based transcript position to the equivalent position counting only bases in the genomic exons.
+ * Returns undefined if the position is in a gap.
+ */
+function removeGaps(position, gaps) {
+    for (const gap of gaps) {
+        // Preceding gaps have been removed from "position" at this point
+        if (position <= gap.position) break
+        if (position <= gap.position + gap.length) return undefined
+        position -= gap.length
+    }
+    return position
+}
+
+/**
+ * Inverse of removeGaps
+ */
+function addGaps(position, gaps) {
+    let missing = 0
+    for (const gap of gaps) {
+        if (gap.position < position) missing += gap.length
+    }
+    return position + missing
+}
+
+/**
+ * Return the 1-based transcript position of a genomic position, which must be in an exon.
+ */
+function genomicToTranscriptPosition(transcript, position, gaps) {
+    const positive = transcript.strand === '+'
+    let count = 0
+    for (const exon of transcript.exons) {
+        count += Math.max(0, positive ?
+            Math.min(exon.end, position + 1) - exon.start :
+            exon.end - Math.max(exon.start, position))
+    }
+    return addGaps(count, gaps)
+}
+
+/**
+ * Return the transcript position of c.1, or undefined if the transcript is not coding.
+ */
+async function firstCodingBase(genome, accession, transcript, gaps) {
+    const genomePosition = codingToGenomePosition(transcript, 1)
+    if (genomePosition <= 0) return undefined
+    let position = genomicToTranscriptPosition(transcript, genomePosition, gaps)
+    if (gaps.length > 0 && gaps[0].position === 0) {
+        // The start of the transcript is not aligned, this can include coding bases
+        const codingGaps = await getTranscriptGaps(genome, accession, transcript, true)
+        if (!codingGaps) return undefined
+        if (codingGaps.length > 0 && codingGaps[0].position === 0) {
+            position -= codingGaps[0].length
+        }
+    }
+    return position
+}
+
+/**
+ * Return the transcript position of the last coding base, or undefined if the transcript is not coding.
+ */
+function lastCodingBase(transcript, gaps) {
+    let codingLen = 0
+    for (const exon of transcript.exons || []) {
+        codingLen += getCodingLength(exon)
+    }
+    const genomePosition = codingToGenomePosition(transcript, codingLen)
+    return genomePosition <= 0 ? undefined : genomicToTranscriptPosition(transcript, genomePosition, gaps)
+}
+
+/**
+ * Convert a transcript position to a genomic position.  Positions beyond the ends of the transcript are counted
+ * along the genome.  Returns -1 if the position is missing from the genome.
+ */
+function utrToGenomicPosition(transcript, position, gaps) {
+    const positive = transcript.strand === '+'
+    if (position < 1) {
+        return positive ? transcript.start + position - 1 : transcript.end - position
+    }
+    position = removeGaps(position, gaps)
+    if (position === undefined) return -1
+
+    let length = 0
+    for (const exon of transcript.exons) {
+        length += exon.end - exon.start
+    }
+    if (position > length) {
+        const distance = position - length
+        return positive ? transcript.end + distance - 1 : transcript.start - distance
+    }
+    return transcriptPositionToGenomicPosition(transcript, position)
+}
+
+/**
+ * Return the coding (c.) position of an exon base, for example "123", "-45" (5' UTR), or "*6" (3' UTR).
+ * Returns undefined if it can not be determined.
+ */
+async function getCodingPosition(genome, accession, transcript, position) {
+
+    const positive = transcript.strand === '+'
+    for (const exon of transcript.exons) {
+        if (getCodingLength(exon) > 0 && position >= getCodingStart(exon) && position < getCodingEnd(exon)) {
+            const gaps = await getTranscriptGaps(genome, accession, transcript, true)
+            return gaps ? `${addGaps(genomeToCodingPosition(position, positive, transcript.exons) + 1, gaps)}` : undefined
+        }
+    }
+
+    const gaps = await getTranscriptGaps(genome, accession, transcript, false)
+    if (!gaps) return undefined
+    const firstCoding = await firstCodingBase(genome, accession, transcript, gaps)
+    const lastCoding = lastCodingBase(transcript, gaps)
+    if (firstCoding === undefined || lastCoding === undefined) return undefined
+
+    const transcriptPosition = genomicToTranscriptPosition(transcript, position, gaps)
+    return transcriptPosition < firstCoding ?
+        `-${firstCoding - transcriptPosition}` :
+        `*${transcriptPosition - lastCoding}`
 }
 
 /**
@@ -453,67 +654,37 @@ async function createHGVSAnnotation(genome, chr, position, reference, alternate)
                 const positive = transcript.strand === '+'
 
                 if (positionIsInExon) {
-                    // Try to convert to coding position
-                    const codingPosition = genomeToCodingPosition(position, positive, transcript.exons)
-
-                    if (codingPosition >= 0) {
-                        // Position is in a coding region, return c. notation (1-based)
-                        positionString = `${transcriptName}:c.${codingPosition + 1}`
-                    } else {
-                        // Position is in an exon but not coding - check if in UTR
-                        const firstCodingPos = codingToGenomePosition(transcript, 1)
-                        if (firstCodingPos > 0) {
-                            // Calculate total coding length
-                            let codingLen = 0
-                            for (const exon of transcript.exons) {
-                                codingLen += getCodingLength(exon)
-                            }
-                            const lastCodingPos = codingToGenomePosition(transcript, codingLen)
-
-                            // Check if in 5' UTR
-                            if ((positive && position < firstCodingPos) || (!positive && position > firstCodingPos)) {
-                                const distance = Math.abs(position - firstCodingPos)
-                                positionString = `${transcriptName}:c.-${distance}`
-                            }
-                            // Check if in 3' UTR
-                            else if ((positive && position >= lastCodingPos) || (!positive && position <= lastCodingPos)) {
-                                const distance = Math.abs(position - lastCodingPos) + 1
-                                positionString = `${transcriptName}:c.*${distance}`
-                            }
-                        }
+                    const codingPosition = await getCodingPosition(genome, transcriptName, transcript, position)
+                    if (codingPosition) {
+                        positionString = `${transcriptName}:c.${codingPosition}`
                     }
                 } else {
                     // Position is intronic - find nearest exon boundary
-                    // For HGVS, we reference the last coding base in the nearest exon
+                    // For HGVS, we reference the nearest base in the nearest exon
                     let nearestExonEdge = -1
-                    let nearestCodingPos = -1
                     let minDistance = Number.MAX_SAFE_INTEGER
 
                     for (const exon of transcript.exons) {
-                        if (getCodingLength(exon) === 0) continue // Skip non-coding exons
-
-                        // Check distance to the last coding base at the start side of the exon
+                        // Check distance to the base at the start side of the exon
                         // exon.start is 0-based inclusive
                         const distToStart = Math.abs(position - exon.start)
                         if (distToStart > 0 && distToStart < minDistance) {
                             minDistance = distToStart
                             nearestExonEdge = exon.start
-                            // Get coding position of first base in this exon
-                            nearestCodingPos = genomeToCodingPosition(getCodingStart(exon), positive, transcript.exons)
                         }
 
-                        // Check distance to the last coding base at the end side of the exon
+                        // Check distance to the base at the end side of the exon
                         // exon.end is 0-based exclusive, so last base is at end-1
                         const distToEnd = Math.abs(position - (exon.end - 1))
                         if (distToEnd > 0 && distToEnd < minDistance) {
                             minDistance = distToEnd
                             nearestExonEdge = exon.end - 1
-                            // Get coding position of last base in this exon
-                            nearestCodingPos = genomeToCodingPosition(getCodingEnd(exon) - 1, positive, transcript.exons)
                         }
                     }
 
-                    if (nearestCodingPos >= 0) {
+                    const codingPosition = nearestExonEdge < 0 ? undefined :
+                        await getCodingPosition(genome, transcriptName, transcript, nearestExonEdge)
+                    if (codingPosition) {
                         // Calculate offset: positive = downstream of exon, negative = upstream of exon
                         let offset = position - nearestExonEdge
                         // For positive strand: + means to the right, - means to the left
@@ -523,12 +694,20 @@ async function createHGVSAnnotation(genome, chr, position, reference, alternate)
                             offset = -offset
                         }
                         const sign = offset >= 0 ? "+" : ""
-                        positionString = `${transcriptName}:c.${nearestCodingPos + 1}${sign}${offset}`
+                        positionString = `${transcriptName}:c.${codingPosition}${sign}${offset}`
                     }
                 }
             }
 
-            return positionString + reference + ">" + alternate
+            if (positionString) {
+                return positionString + reference + ">" + alternate
+            }
+
+            // No coding position, restore the genomic strand for the fallback
+            if (transcript.strand === '-') {
+                reference = complementBase(reference)
+                alternate = complementBase(alternate)
+            }
         }
 
         // Fallback to genomic notation

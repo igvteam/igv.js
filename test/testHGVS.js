@@ -17,6 +17,7 @@ const genomeConfig = {
     "maneBbURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb",
     "maneTrixURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.ix",
     "rsdbURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/ncbiRefSeq/refSeqHistorical.bb",
+    "refseqDiffURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/ncbiRefSeq/ncbiRefSeqGenomicDiff.bb",
     "chromosomeOrder": "chr1,chr2,chr3,chr4,chr5,chr6,chr7,chr8,chr9,chr10,chr11,chr12,chr13,chr14,chr15,chr16,chr17,chr18,chr19,chr20,chr21,chr22,chrX,chrY"
 }
 
@@ -35,6 +36,15 @@ const browser = {
 const track = getTrack("annotation", refseqTrack, browser)
 browser.tracks = [track]
 await track.getFeatures("chr1", 0, 1000000000)  // Pre-load features
+
+/**
+ * Return a browser that finds only the given copy of a transcript.  Some transcripts are also on patch scaffolds.
+ */
+async function transcriptBrowser(accession, chr, start, end) {
+    const features = await track.getFeatures(chr, start, end)
+    const transcript = features.find(f => Object.values(f).includes(accession))
+    return {genome: browser.genome, tracks: [{searchable: true, search: async () => transcript}]}
+}
 
 suite("testHGVS", function () {
 
@@ -134,6 +144,47 @@ suite("testHGVS", function () {
         result = await HGVS.search(hgvs, browser)
         assert.equal(result.chr, "chr1")
         assert.equal(result.start, 40073531)
+    })
+
+    // SHANK3 transcript NM_001372044.2 has 39 coding bases, c.1528_1566, that are missing from hg38 (igv issue #1950).
+    // The expected position of c.5020 is from VariantValidator.
+    test("transcript gaps", async function () {
+
+        this.timeout(20000)
+
+        const shank3 = await transcriptBrowser("NM_001372044.2", "chr22", 50672822, 50733212)
+        const start = async (hgvs) => (await HGVS.search(hgvs, shank3))?.start
+
+        assert.equal(await start("NM_001372044.2:c.5020C>G"), 50730910)
+        // Last base before the gap, first base in the gap, first base after the gap
+        assert.equal(await start("NM_001372044.2:c.1527"), 50695045)
+        assert.isUndefined(await start("NM_001372044.2:c.1528"))
+        assert.equal(await start("NM_001372044.2:c.1567"), 50697556)
+    })
+
+    test("unaligned transcript start", async function () {
+
+        this.timeout(20000)
+
+        // RYBP, the first 213 bases of the transcript (c.-183_30) do not align to the genome
+        const rybp = await transcriptBrowser("NM_012234.7", "chr3", 72374596, 72446623)
+        assert.isNull(await HGVS.search("NM_012234.7:c.30", rybp))
+        assert.equal((await HGVS.search("NM_012234.7:c.31", rybp)).start, 72446622)
+        assert.equal((await HGVS.search("NM_012234.7:n.214", rybp)).start, 72446622)
+    })
+
+    // UTR positions are counted along the exons.  The TP53 5' UTR is split by an intron between c.-29 and c.-28.
+    test("utr", async function () {
+
+        this.timeout(20000)
+
+        for (const [hgvs, position] of [
+            ["NM_000546.6:c.*1C>G", 7669607],       // First base of the 3' UTR
+            ["NM_000546.6:c.-29C>G", 7687376],      // Last base of exon 1
+            ["NM_000546.6:c.-29+5C>G", 7687371]]) {
+            assert.equal(await HGVS.createHGVSAnnotation(browser.genome, "chr17", position, 'G', 'C'), hgvs)
+            assert.equal((await HGVS.search(hgvs, browser)).start, position)
+        }
     })
 
     test("historical refseq", async function () {
