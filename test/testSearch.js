@@ -213,5 +213,43 @@ suite("testSearch", function () {
         assert.ok(feature)
         assert.equal(feature.chr, "chr8")
     })
-})
 
+    test("search prefers main chromosomes", async function () {
+
+        // The scaffold copy of GENE1 is the longest.  GENE2 is only on scaffolds.
+        const lines = [
+            ["1", 1000, 2000, "GENE1"],
+            ["1", 1000, 3000, "GENE1"],
+            ["1", 1000, 1500, "GENE1"],
+            ["chr1_fix", 1000, 5000, "GENE1"],
+            ["chr1_fix", 1000, 5000, "GENE2"],
+            ["chr2_alt", 1000, 6000, "GENE2"]
+        ]
+
+        // The file uses an alias for chr1
+        const genome = {
+            wgChromosomeNames: ["chr1", "chr2"],
+            chromosomeNames: ["chr1", "chr2", "chr1_fix", "chr2_alt"],
+            getChromosomeName: (chr) => chr === "1" ? "chr1" : chr,
+            getAliasRecord: async () => undefined,
+            getChromosome: (chr) => ({name: chr, bpLength: 10000})
+        }
+
+        // Result should not depend on order
+        for (const ordered of [lines, lines.slice().reverse()]) {
+
+            const bed = ordered.map(tokens => tokens.join("\t")).join("\n")
+            const fileSource = FeatureSource({url: "data:," + encodeURIComponent(bed), format: "bed"}, genome)
+            const features = ordered.map(([chr, start, end, name]) => ({chr, start, end, name}))
+            const staticSource = FeatureSource({features}, genome)
+
+            for (const source of [fileSource, staticSource]) {
+                const gene1 = await source.search("GENE1")
+                assert.equal(genome.getChromosomeName(gene1.chr), "chr1")
+                assert.equal(gene1.end, 3000)
+                const gene2 = await source.search("GENE2")
+                assert.equal(gene2.chr, "chr2_alt")
+            }
+        }
+    })
+})

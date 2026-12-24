@@ -244,6 +244,7 @@ class TextFeatureSource extends BaseFeatureSource {
             this.featureMap = new Map()
         }
         const searchableFields = config.searchableFields || ["name", "transcript_id", "gene_id", "gene_name", "id"]
+        const isPreferred = this.searchPreference()
         for (let feature of featureList) {
             for (let field of searchableFields) {
                 let key
@@ -255,12 +256,9 @@ class TextFeatureSource extends BaseFeatureSource {
                 }
                 if (key) {
                     key = key.replaceAll(' ', '+').toUpperCase()
-                    // If feature is already present keep largest one
-                    if (this.featureMap.has(key)) {
-                        const f2 = this.featureMap.get(key)
-                        if (feature.end - feature.start < f2.end - f2.start) {
-                            continue
-                        }
+                    // If feature is already present keep the preferred one
+                    if (this.featureMap.has(key) && !isPreferred(feature, this.featureMap.get(key))) {
+                        continue
                     }
                     this.featureMap.set(key, feature)
                 }
