@@ -1,5 +1,8 @@
 import "./utils/mockObjects.js"
 import {assert} from 'chai'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import Trix from "../js/bigwig/trix.js"
 import BWReader from "../js/bigwig/bwReader.js"
 
@@ -21,6 +24,36 @@ suite("ucsc utilities", function () {
 
         const nomatches = await trix.search("zzzz");
         assert.isUndefined(nomatches);
+    })
+
+    // Index blocks can be larger than 64 kb, all terms in the block should be found.
+    test("trix large block", async function () {
+
+        let ix = ""
+        for (let i = 0; i < 10000; i++) {
+            ix += `nm_${String(i).padStart(6, '0')} ID${i},1\n`
+        }
+        const nextBlock = ix.length
+        assert.isAbove(nextBlock, 2 * 65536)
+        ix += "zzz1 ID_LAST,1\n"
+        const address = (n) => n.toString(16).toUpperCase().padStart(10, '0')
+        const ixx = `nm_00${address(0)}\nzzz1${address(nextBlock)}\n`
+
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trix"))
+        try {
+            const ixFile = path.join(dir, "test.ix")
+            const ixxFile = path.join(dir, "test.ixx")
+            fs.writeFileSync(ixFile, ix)
+            fs.writeFileSync(ixxFile, ixx)
+            const trix = new Trix(ixxFile, ixFile)
+            for (const [term, id] of [["nm_000000", "ID0"], ["nm_009999", "ID9999"], ["zzz1", "ID_LAST"]]) {
+                const results = await trix.search(term)
+                assert.ok(results, term)
+                assert.equal(results.get(term)[0], id)
+            }
+        } finally {
+            fs.rmSync(dir, {recursive: true})
+        }
     })
 
     test("test gene bb extra index search", async function () {
