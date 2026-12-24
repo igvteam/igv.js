@@ -8,6 +8,7 @@ import TrackView, {igv_axis_column_width} from "./trackView.js"
 import C2S from "./canvas2svg.js"
 import {getTrack, knownTrackTypes} from "./trackFactory.js"
 import XMLSession from "./session/igvXmlSession.js"
+import {resolveSessionURLs} from "./session/resolveSessionURLs.js"
 import GenomeUtils from "./genome/genomeUtils.js"
 import ReferenceFrame, {createReferenceFrameList} from "./referenceFrame.js"
 import {createColumn, doAutoscale} from "./util/igvUtils.js"
@@ -433,7 +434,11 @@ class Browser {
             } else if (filename.endsWith("hub.txt")) {
                 return {reference: await loadHubGenomeConfig(urlOrFile)}
             } else {
-                return await igvxhr.loadJson(urlOrFile)
+                const session = await igvxhr.loadJson(urlOrFile)
+                if (session.urlsRelativeToSession && StringUtils.isString(options.url)) {
+                    resolveSessionURLs(session, options.url)
+                }
+                return session
             }
         } catch (error) {
             throw sessionLoadError(error instanceof LoadError ? error : new LoadError('session', urlOrFile, error))
