@@ -16,7 +16,14 @@ function resolveSessionURLs(session, sessionURL) {
         if (Array.isArray(tracks)) {
             for (const track of tracks) {
                 if (track && typeof track === 'object') {
+                    const url = track.url
                     resolveProperties(track, sessionURL)
+                    // The default name is the file name of the url.  Resolving percent-encodes the url ("my
+                    // sample.bam" -> "my%20sample.bam"), so keep the name as it was written.
+                    if (typeof url === 'string' && !track.name && !track.label &&
+                        FileUtils.getFilename(track.url) !== FileUtils.getFilename(url)) {
+                        track.name = FileUtils.getFilename(url)
+                    }
                     resolveTracks(track.tracks)    // merged tracks
                     resolveTracks(track.roi)       // regions of interest of the track
                     if (track.sources && typeof track.sources === 'object') {

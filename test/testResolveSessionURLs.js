@@ -88,4 +88,25 @@ suite("testResolveSessionURLs", function () {
         assert.equal(session.tracks[1].sources.indexURL, "https://host.org/dir/shards/$CHR.bam.bai")
         assert.deepEqual(session.tracks[1].sources.sequences, ["chr1"])
     })
+
+    test("a track with no name keeps the file name as written", function () {
+        const session = {
+            tracks: [
+                {url: "my sample.bam"},
+                {url: "my sample.bam", name: "reads"},
+                {url: "plain.bam"},
+                {url: "https://example.org/other%20sample.bam"}
+            ],
+            roi: [{url: "my regions.bed"}]
+        }
+
+        resolveSessionURLs(session, "https://host.org/dir/session.json")
+
+        assert.equal(session.tracks[0].url, "https://host.org/dir/my%20sample.bam")
+        assert.equal(session.tracks[0].name, "my sample.bam")
+        assert.equal(session.tracks[1].name, "reads")
+        assert.isUndefined(session.tracks[2].name)
+        assert.isUndefined(session.tracks[3].name)
+        assert.equal(session.roi[0].name, "my regions.bed")
+    })
 })
