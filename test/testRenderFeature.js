@@ -87,13 +87,30 @@ suite("testRenderFeature", function () {
         assert.deepEqual([stop.text, stop.scaleX, stop.x], ["*", -1, 48])
     })
 
+    test("amino acids are drawn for a lower case (soft-masked) reference sequence", function () {
+        for (const strand of ["+", "-"]) {
+            const letters = ["ATGTAA", "atgtaa", "atGTaa"].map(sequence => {
+                const ctx = new RecordingContext()
+                const options = Object.assign(drawOptions(), {
+                    bpPerPixel: 0.1,
+                    drawLabel: false,
+                    sequenceInterval: new SequenceInterval("chr1", 0, 6, sequence)
+                })
+                renderFeature.call(track, Object.assign({}, codingFeature, {strand}), 0, 0.1, 100, ctx, options)
+                return ctx.texts.map(t => t.text).join("")
+            })
+            const expected = strand === "+" ? "M*" : "LH"
+            assert.deepEqual(letters, [expected, expected, expected])
+        }
+    })
+
     // A codon split at an exon edge is completed from the neighbouring exon.  When there is no neighbour, as at the
     // first or last exon of a feature covering part of a protein, the split codon is skipped (igvteam/igv.js#2127).
     //                     0         1         2
     //                     0123456789012345678901234567
     const splitSequence = "ATGGCTAAAGGTTTTCCCGGGATGTAAC"
 
-    function drawSplitFeature(strand, exons, sequenceStart = 0, sequenceEnd = splitSequence.length) {
+    function drawSplitFeature(strand, exons, sequenceStart = 0, sequenceEnd = splitSequence.length, sequence = splitSequence) {
         const ctx = new RecordingContext()
         const bpPerPixel = 0.1
         const splitFeature = {
@@ -102,7 +119,7 @@ suite("testRenderFeature", function () {
         const options = Object.assign(drawOptions(undefined), {
             bpPerPixel,
             drawLabel: false,
-            sequenceInterval: new SequenceInterval("chr1", sequenceStart, sequenceEnd, splitSequence.substring(sequenceStart, sequenceEnd))
+            sequenceInterval: new SequenceInterval("chr1", sequenceStart, sequenceEnd, sequence.substring(sequenceStart, sequenceEnd))
         })
         renderFeature.call(track, splitFeature, 0, bpPerPixel, 100, ctx, options)
         return ctx
@@ -148,6 +165,14 @@ suite("testRenderFeature", function () {
         assert.equal(splitCodonsDrawnWith("+", threeExons, 0, 20), "MANNF")
         // The loaded sequence starts after the first exon: the middle exon's leading split codon is skipped
         assert.equal(splitCodonsDrawnWith("+", threeExons, 10), "FPPV")
+    })
+
+    test("split codon with one part in lower case (soft-masked)", function () {
+        const sequence = splitSequence.substring(0, 10) + splitSequence.substring(10).toLowerCase()
+        const letters = (strand, exons) => drawSplitFeature(strand, exons, 0, sequence.length, sequence).texts
+            .sort((a, b) => a.x - b.x).map(t => t.text).join("")
+        assert.equal(letters("+", threeExons), "MANNFPPV")
+        assert.equal(letters("-", threeExonsMinus), "AKKGQQL")
     })
 
     test("split codon with sequence missing on one side keeps the other side - minus strand", function () {
