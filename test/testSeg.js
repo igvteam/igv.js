@@ -6,7 +6,7 @@ import {createGenome} from "./utils/MockGenome.js"
 
 suite("testSeg", function () {
 
-    const dataURL = "https://data.broadinstitute.org/igvdata/test/data/"
+    // GBM-TP.subset.seg.gz holds the first 25 samples of GBM-TP.seg.gz (igv-data repository, data/test/gbm)
 
 
     test("SEG indexed query", async function () {
@@ -17,7 +17,7 @@ suite("testSeg", function () {
 
         await genome.loadChromosome("chr1")
 
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/gbm/GBM-TP.seg.gz"
+        const url = "test/data/seg/GBM-TP.subset.seg.gz"
         const featureSource = FeatureSource(
             {format: 'seg', url: url, indexURL: url + ".tbi"},
             genome)
@@ -27,7 +27,7 @@ suite("testSeg", function () {
 
         const features = await featureSource.getFeatures({chr, start, end})
         assert.ok(features)
-        assert.equal(features.length, 8243)
+        assert.equal(features.length, 1372)
         // Test 1 feature, insure its on chr1
         const c = genome.getChromosomeName(features[0].chr)
         assert.equal(chr, c)
@@ -41,7 +41,7 @@ suite("testSeg", function () {
 
         const genome = createGenome("ucsc")
 
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/gbm/GBM-TP.seg.gz"
+        const url = "test/data/seg/GBM-TP.subset.seg.gz"
         const featureSource = FeatureSource(
             {format: 'seg', url: url, indexed: false},
             genome)
@@ -51,7 +51,7 @@ suite("testSeg", function () {
 
         const features = await featureSource.getFeatures({chr, start, end})
         assert.ok(features)
-        assert.equal(features.length, 8243)
+        assert.equal(features.length, 1372)
         // Test 1 feature, insure its on chr1
         const c = genome.getChromosomeName(features[0].chr)
         assert.equal(chr, c)
@@ -65,7 +65,7 @@ suite("testSeg", function () {
         this.timeout(100000)
 
         const genome = createGenome("ucsc")
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/gbm/GBM-TP.seg.gz"
+        const url = "test/data/seg/GBM-TP.subset.seg.gz"
         const featureSource = FeatureSource({
             format: 'seg',
             url: url,
