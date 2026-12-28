@@ -10,6 +10,7 @@ import C2S from "./canvas2svg.js"
 import GenomeUtils from "./genome/genomeUtils.js"
 import {bppSequenceThreshold} from "./sequenceTrack.js"
 import makeDraggable from "./ui/utils/draggable.js"
+import {sanitizeHTML} from "./util/sanitize.js"
 import {createIcon} from "./ui/utils/icons.js"
 import {trackLoadError} from "./util/loadFailure.js"
 
@@ -87,8 +88,8 @@ class TrackViewport extends Viewport {
 
     setTrackLabel(label) {
 
-        this.trackLabelElement.innerHTML = ''
-        this.trackLabelElement.innerHTML = label
+        // The label can be rich html, but may come from a file name, track line, or session
+        this.trackLabelElement.innerHTML = sanitizeHTML(label)
 
         const txt = this.trackLabelElement.textContent
         this.trackLabelElement.setAttribute('title', txt)
@@ -1083,7 +1084,8 @@ function formatPopoverText(nameValues) {
 
     })
 
-    return rows.join('')
+    // Names and values can come straight from a data file
+    return sanitizeHTML(rows.join(''))
 }
 
 class FeatureCache {
@@ -1114,5 +1116,5 @@ class FeatureCache {
     }
 }
 
-export {trackViewportPopoverList, FeatureCache}
+export {trackViewportPopoverList, FeatureCache, formatPopoverText}
 export default TrackViewport

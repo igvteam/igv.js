@@ -629,7 +629,8 @@ class VariantTrack extends TrackBase {
 
 
                     const element = document.createElement('div');
-                    element.innerHTML = `&nbsp;&nbsp;${attribute.split(SampleInfo.emptySpaceReplacement).join(' ')}`;
+                    // Attribute names come from the sample info file
+                    element.textContent = `\u00a0\u00a0${attribute.split(SampleInfo.emptySpaceReplacement).join(' ')}`;
 
                     const attributeSort = () => {
                         const sortDirection = this._sortDirections.get(attribute) || 1

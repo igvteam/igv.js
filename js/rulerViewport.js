@@ -78,11 +78,12 @@ class RulerViewport extends TrackViewport {
 
         const { width } = this.rulerLabel.getBoundingClientRect();
 
-        textDiv.innerHTML = `${this.referenceFrame.getMultiLocusLabel(viewportWidth)}`;
+        // Set as text, the chromosome name comes from the genome's files
+        textDiv.textContent = this.referenceFrame.getMultiLocusLabel(viewportWidth);
         const { width: textDivWidth } = textDiv.getBoundingClientRect();
 
         if (textDivWidth / width > 0.5) {
-            textDiv.innerHTML = `${this.referenceFrame.getMultiLocusLabelBPLengthOnly(viewportWidth)}`;
+            textDiv.textContent = this.referenceFrame.getMultiLocusLabelBPLengthOnly(viewportWidth);
         }
 
         //console.log(`${Date.now()} textDiv ${StringUtils.numberFormatter(Math.floor(textDivWidth))}`);
