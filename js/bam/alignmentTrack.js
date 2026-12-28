@@ -686,7 +686,7 @@ class AlignmentTrack extends TrackBase {
                 }
             }
 
-            return clickedObject.popupData(clickState.genomicLocation, this.hiddenTags, this.showTags, refBase, this.browser.genome)
+            return clickedObject.popupData(clickState.genomicLocation, this.hiddenTags, this.showTags, refBase, this.browser.genome, this.browser.clinvarLookup)
         }
     }
 

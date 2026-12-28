@@ -16,4 +16,27 @@ suite("test ClinVar", function () {
         assert.isNull(nonExistingResult)
     })
 
+    test("No request when lookup is off", async function () {
+        const hgvs = "NM_000546.5:c.215C>G"
+        const savedFetch = globalThis.fetch
+        const requests = []
+        globalThis.fetch = async (url) => {
+            requests.push(url)
+            return {ok: true, json: async () => ({esearchresult: {count: 1, idlist: ["237944"]}})}
+        }
+        try {
+            const off = await ClinVar.popupRow(hgvs, false)
+            assert.equal(requests.length, 0)
+            assert.equal(off.name, "HGVS")
+            assert.equal(off.value, hgvs)
+
+            const on = await ClinVar.popupRow(hgvs, true)
+            assert.equal(requests.length, 1)
+            assert.equal(on.name, "ClinVar")
+            assert.include(on.value, "clinvar/variation/237944/")
+        } finally {
+            globalThis.fetch = savedFetch
+        }
+    })
+
 })

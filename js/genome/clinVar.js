@@ -37,6 +37,24 @@ async function getClinVarURL(hgvsNotation) {
     }
 }
 
+/**
+ * Popup row for a variant: the HGVS notation, linked to its ClinVar record if there is one.
+ *
+ * Looking the record up sends the notation to NCBI, so it is done only if "lookup" is true (the browser's
+ * "clinvarLookup" option).  Otherwise the row is the notation alone and no request is made.
+ *
+ * @param {string} hgvsNotation
+ * @param {boolean} lookup - search ClinVar for the notation
+ * @return {Promise<{name: string, value: string}>}
+ */
+async function popupRow(hgvsNotation, lookup) {
+    const clinVarURL = lookup ? await getClinVarURL(hgvsNotation) : null
+    return clinVarURL ?
+        {name: 'ClinVar', value: `<a href='${clinVarURL}' target='_blank'>${hgvsNotation}</a>`} :
+        {name: 'HGVS', value: hgvsNotation}
+}
+
 export const ClinVar = {
-    getClinVarURL
+    getClinVarURL,
+    popupRow
 }
