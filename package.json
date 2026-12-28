@@ -69,7 +69,7 @@
     "globals": "^17.12.0",
     "hdf5-indexed-reader": "git+https://github.com/jrobinso/hdf5-indexed-reader.git#v1.0.2",
     "hic-straw": "^4.0.1",
-    "igv-utils": "git+https://github.com/igvteam/igv-utils.git#v1.8.4",
+    "igv-utils": "git+https://github.com/igvteam/igv-utils.git#v1.8.6",
     "mocha": "^12.0.0",
     "rollup": "^2.66.0",
     "sass": "^1.45.1",

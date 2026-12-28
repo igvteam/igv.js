@@ -95,36 +95,57 @@ export default class Trix {
 
     async _getBuffer(searchWord, opts) {
 
-        let start = 0
-        let end = 65536
         const indexes = await this.getIndex(opts)
-        for (let i = 0; i < indexes.length; i++) {
-            const [key, value] = indexes[i]
-            const trimmedEnd = Math.min(key.length, searchWord.length)
-            const trimmedKey = key.slice(0, trimmedEnd)
-            if (trimmedKey < searchWord) {
-                start = value
-                end = value + 65536
-            } else {
-                // Read past the next index entry, blocks can be larger than 65536
-                end = value + 65536
-                break
+
+        // Matching terms can be in (1) the block of the greatest index key that is less than the search word, or
+        // the start of the file if there is none, and (2) every block with a key that starts with the search word.
+        // Keys are compared to each other, the index entries are not required to be in javascript string order.
+        let lowerKey
+        let lowerBlocks = [0]
+        const prefixBlocks = []
+        for (const [key, value] of indexes) {
+            if (key.startsWith(searchWord)) {
+                prefixBlocks.push(value)
+            } else if (key.slice(0, searchWord.length) < searchWord) {
+                if (lowerKey === undefined || key > lowerKey) {
+                    lowerKey = key
+                    lowerBlocks = [value]
+                } else if (key === lowerKey) {
+                    lowerBlocks.push(value)
+                }
             }
         }
 
-        // Return the buffer and its end position in the file.
-        const len = end - start
-        if (len < 0) {
-            return undefined
+        // Read from the first of these blocks through the last.  A block ends where the next one starts, by file
+        // position, and can be larger than 65536.  The last block of the file is read to the end of the file.
+        const blocks = lowerBlocks.concat(prefixBlocks)
+        const start = Math.min(...blocks)
+        let end = 0
+        for (const block of blocks) {
+            let nextBlock
+            for (const [, value] of indexes) {
+                if (value > block && (nextBlock === undefined || value < nextBlock)) {
+                    nextBlock = value
+                }
+            }
+            if (nextBlock === undefined) {
+                end = undefined
+                break
+            }
+            end = Math.max(end, nextBlock)
         }
 
-        if(this.bufferCache.has(start)) {
-            return this.bufferCache.get(start)
-        } else {
-            const buffer = await igvxhr.loadString(this.ixFile, {range: {start, size: len}})
-            this.bufferCache.set(start, buffer)
-            return buffer
+        const cacheKey = `${start}-${end}`
+        if (!this.bufferCache.has(cacheKey)) {
+            let options
+            if (end !== undefined) {
+                options = {range: {start, size: end - start}}
+            } else if (start > 0) {
+                options = {range: {start}}
+            }
+            const buffer = await igvxhr.loadString(this.ixFile, options)
+            this.bufferCache.set(cacheKey, buffer)
         }
-
+        return this.bufferCache.get(cacheKey)
     }
 }
