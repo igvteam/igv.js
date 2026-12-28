@@ -1,3 +1,8 @@
+// Names of alt, patch (fix), unlocalized (random) and unplaced scaffolds: the UCSC convention, for example
+// chr1_KI270762v1_alt, chr1_KN196472v1_fix, chr1_KI270706v1_random, chr6_cox_hap2, chrUn_KI270302v1, and the RefSeq
+// accessions NT_ and NW_.
+const scaffoldPattern = /_(alt|fix|random|hap\d+)$|^chrUn_|^N[TW]_/i
+
 // Base class for feature sources.  Subclasses must implement getFeatures().
 class BaseFeatureSource {
 
@@ -8,18 +13,31 @@ class BaseFeatureSource {
 
     /**
      * Return a function to choose between 2 features with the same name when indexing features for search.  Features on
-     * the main chromosomes (those in the whole genome view) are preferred over others, for example copies of a gene on
-     * alt and patch scaffolds, then the longest feature is preferred.
+     * alt, patch, and unplaced scaffolds are passed over for a copy elsewhere, then the longest feature is preferred.
+     *
+     * A scaffold is a sequence that is not in the whole genome view and is named as one (see scaffoldPattern).  Other
+     * sequences left out of the whole genome view, such as chrM, small chromosomes, and plasmids, are not demoted.
+     * If the genome has no whole genome chromosome list there is no preference by chromosome.
      *
      * @returns {function(feature, current): boolean} returns true if feature should replace current
      */
     searchPreference() {
         const mainChromosomes = new Set(this.genome?.wgChromosomeNames)
-        const isMain = (chr) => mainChromosomes.has(chr) || mainChromosomes.has(this.genome.getChromosomeName(chr))
+        const cache = new Map()
+        const isScaffold = (chr) => {
+            let result = cache.get(chr)
+            if (result === undefined) {
+                const name = this.genome.getChromosomeName(chr)
+                result = !mainChromosomes.has(chr) && !mainChromosomes.has(name) &&
+                    (scaffoldPattern.test(chr) || scaffoldPattern.test(name))
+                cache.set(chr, result)
+            }
+            return result
+        }
         return (feature, current) => {
             if (mainChromosomes.size > 0 && feature.chr !== current.chr) {
-                const main = isMain(feature.chr)
-                if (main !== isMain(current.chr)) return main
+                const scaffold = isScaffold(feature.chr)
+                if (scaffold !== isScaffold(current.chr)) return !scaffold
             }
             return !(feature.end - feature.start < current.end - current.start)
         }

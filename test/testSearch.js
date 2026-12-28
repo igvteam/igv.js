@@ -223,13 +223,17 @@ suite("testSearch", function () {
             ["1", 1000, 1500, "GENE1"],
             ["chr1_fix", 1000, 5000, "GENE1"],
             ["chr1_fix", 1000, 5000, "GENE2"],
-            ["chr2_alt", 1000, 6000, "GENE2"]
+            ["chr2_alt", 1000, 6000, "GENE2"],
+            ["chrM", 1000, 2500, "GENE3"],
+            ["1", 1000, 1300, "GENE3"],
+            ["chr1_fix", 1000, 9000, "GENE3"]
         ]
 
-        // The file uses an alias for chr1
+        // The file uses an alias for chr1.  chrM is not in the whole genome view, but is not a scaffold: the copy of
+        // GENE3 there is longer than the one on chr1.
         const genome = {
             wgChromosomeNames: ["chr1", "chr2"],
-            chromosomeNames: ["chr1", "chr2", "chr1_fix", "chr2_alt"],
+            chromosomeNames: ["chr1", "chr2", "chrM", "chr1_fix", "chr2_alt"],
             getChromosomeName: (chr) => chr === "1" ? "chr1" : chr,
             getAliasRecord: async () => undefined,
             getChromosome: (chr) => ({name: chr, bpLength: 10000})
@@ -249,6 +253,8 @@ suite("testSearch", function () {
                 assert.equal(gene1.end, 3000)
                 const gene2 = await source.search("GENE2")
                 assert.equal(gene2.chr, "chr2_alt")
+                const gene3 = await source.search("GENE3")
+                assert.equal(gene3.chr, "chrM")
             }
         }
     })
