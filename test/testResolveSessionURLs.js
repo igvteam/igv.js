@@ -49,4 +49,43 @@ suite("testResolveSessionURLs", function () {
         resolveSessionURLs(session, "test/data/session/session.json")
         assert.equal(session.reference.fastaURL, "test/data/session/genome.fa")
     })
+
+    test("a genome definition url is resolved, a genome id is not", function () {
+        for (const key of ["reference", "genome"]) {
+            const session = {[key]: "genomes/myGenome.json"}
+            resolveSessionURLs(session, "https://host.org/dir/session.json")
+            assert.equal(session[key], "https://host.org/dir/genomes/myGenome.json")
+
+            const idSession = {[key]: "hg38"}
+            resolveSessionURLs(idSession, "https://host.org/dir/session.json")
+            assert.equal(idSession[key], "hg38")
+        }
+
+        const session = {genome: {fastaURL: "genome.fa", tracks: [{url: "genes.bed"}]}}
+        resolveSessionURLs(session, "https://host.org/dir/session.json")
+        assert.equal(session.genome.fastaURL, "https://host.org/dir/genome.fa")
+        assert.equal(session.genome.tracks[0].url, "https://host.org/dir/genes.bed")
+    })
+
+    test("urls nested in a track or reference are resolved", function () {
+        const session = {
+            reference: {
+                fastaURL: "genome.fa",
+                hubs: ["hub/hub.txt", "https://example.org/hub.txt"]
+            },
+            tracks: [
+                {url: "a.bam", roi: [{url: "regions.bed"}, {url: "https://example.org/r.bed"}]},
+                {type: "alignment", sources: {sequences: ["chr1"], url: "shards/$CHR.bam", indexURL: "shards/$CHR.bam.bai"}}
+            ]
+        }
+
+        resolveSessionURLs(session, "https://host.org/dir/session.json")
+
+        assert.deepEqual(session.reference.hubs, ["https://host.org/dir/hub/hub.txt", "https://example.org/hub.txt"])
+        assert.equal(session.tracks[0].roi[0].url, "https://host.org/dir/regions.bed")
+        assert.equal(session.tracks[0].roi[1].url, "https://example.org/r.bed")
+        assert.equal(session.tracks[1].sources.url, "https://host.org/dir/shards/$CHR.bam")
+        assert.equal(session.tracks[1].sources.indexURL, "https://host.org/dir/shards/$CHR.bam.bai")
+        assert.deepEqual(session.tracks[1].sources.sequences, ["chr1"])
+    })
 })

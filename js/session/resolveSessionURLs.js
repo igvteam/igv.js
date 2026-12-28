@@ -1,3 +1,5 @@
+import {FileUtils} from "../../node_modules/igv-utils/src/index.js"
+
 const schemeRegex = /^[a-zA-Z][a-zA-Z0-9+.-]*:/
 
 /**
@@ -16,20 +18,38 @@ function resolveSessionURLs(session, sessionURL) {
                 if (track && typeof track === 'object') {
                     resolveProperties(track, sessionURL)
                     resolveTracks(track.tracks)    // merged tracks
+                    resolveTracks(track.roi)       // regions of interest of the track
+                    if (track.sources && typeof track.sources === 'object') {
+                        resolveProperties(track.sources, sessionURL)    // sharded bam
+                    }
                 }
             }
         }
     }
 
-    if (session.reference && typeof session.reference === 'object') {
-        resolveProperties(session.reference, sessionURL)
-        resolveTracks(session.reference.tracks)
+    // The genome is a reference object, or a string: a genome id or the url of a genome definition (json) file
+    for (const key of ['reference', 'genome']) {
+        const reference = session[key]
+        if (isGenomeURL(reference)) {
+            session[key] = resolveURL(reference, sessionURL)
+        } else if (reference && typeof reference === 'object') {
+            resolveProperties(reference, sessionURL)
+            resolveTracks(reference.tracks)
+            if (Array.isArray(reference.hubs)) {
+                reference.hubs = reference.hubs.map(hub => typeof hub === 'string' ? resolveURL(hub, sessionURL) : hub)
+            }
+        }
     }
     resolveTracks(session.tracks)
     for (const key of ['sampleinfo', 'roi']) {
         const value = session[key]
         resolveTracks(Array.isArray(value) ? value : [value])
     }
+}
+
+// As GenomeUtils.isGenomeURL: a genome id never ends in .json
+function isGenomeURL(string) {
+    return typeof string === 'string' && "json" === FileUtils.getExtension(string)
 }
 
 /**
