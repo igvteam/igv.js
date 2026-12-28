@@ -193,19 +193,13 @@ class CoverageTrack {
                 for (let b of ['A', 'C', 'G', 'T']) {
                     let count = coverage[`pos${b}`] + coverage[`neg${b}`]
                     if (count > 0 && reference !== b) {
-                        if (first) {
-                            nameValues.push('<hr/>')
-                            first = false
-                        }
                         const hgvsNotation = await HGVS.createHGVSAnnotation(this.browser.genome, referenceFrame.chr, genomicLocation, reference, b)
-                        const clinVarURL = await ClinVar.getClinVarURL(hgvsNotation)
-                        if (clinVarURL) {
-                            nameValues.push({
-                                name: 'ClinVar',
-                                value: `<a href='${clinVarURL}' target='_blank'>${hgvsNotation}</a>`
-                            })
-                        } else {
-                            nameValues.push({name: 'HGVS', value: hgvsNotation})
+                        if (hgvsNotation) {
+                            if (first) {
+                                nameValues.push('<hr/>')
+                                first = false
+                            }
+                            nameValues.push(await ClinVar.popupRow(hgvsNotation, this.browser.clinvarLookup))
                         }
                     }
                 }

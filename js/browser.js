@@ -179,6 +179,10 @@ class Browser {
             this.nucleotideColors[key.toLowerCase()] = this.nucleotideColors[key]
         }
 
+        // Search ClinVar for the variant in an alignment or coverage popup, which sends its HGVS notation to NCBI.
+        // Set once here and not from sessions, so a session cannot turn on requests the host page turned off.
+        this.clinvarLookup = config.clinvarLookup !== false
+
         this.doShowTrackLabels = config.showTrackLabels
 
         this.doShowCenterLine = config.showCenterGuide
