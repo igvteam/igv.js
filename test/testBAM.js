@@ -134,6 +134,35 @@ suite("testBAM", function () {
         assert.equal(tags["XT"], "M")
     }
 
+    test("CIGAR with more than 65,535 operations", async function () {
+
+        // The real CIGAR of the second read is stored in the CG tag, its CIGAR field is a 457350S497223N placeholder
+        const bamReader = new BamReader({
+                type: 'bam',
+                url: 'test/data/bam/long_cigar/cigar-64k.bam',
+                indexURL: 'test/data/bam/long_cigar/cigar-64k.bam.bai'
+            },
+            createGenome("ncbi"))
+
+        const alignmentContainer = await bamReader.readAlignments("13", 54000000, 54001000)
+        const alignments = alignmentContainer.allAlignments()
+        assert.equal(alignments.length, 1)
+
+        const alignment = alignments[0]
+        assert.equal(alignment.start, 53909929)
+        assert.equal(alignment.end, 54407152)
+        assert.equal(alignment.cigar.match(/[MIDNSHP=X]/g).length, 72091)
+        assert.isFalse(alignment.gaps.some(gap => gap.type === 'N'))
+
+        // Aligned blocks must account for every base that is not inserted or soft clipped
+        const sum = (items) => items.reduce((total, item) => total + item.len, 0)
+        const softClips = alignment.blocks.filter(b => b.type === 'S')
+        assert.equal(sum(alignment.blocks) + sum(alignment.insertions), alignment.seq.length)
+        assert.equal(sum(alignment.blocks) - sum(softClips) + sum(alignment.gaps), alignment.lengthOnRef)
+
+        assert.isAbove(alignmentContainer.getMax(54000000, 54001000), 0)
+    })
+
     /**
      * A [!-~] Printable character
      * i [-+]?[0-9]+ Signed integer16

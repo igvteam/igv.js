@@ -100,8 +100,9 @@ const BamUtils = {
             else return 0
         }
 
-        // test if the real CIGAR is encoded in a CG:B,I tag
-        if (cigarArray.length !== 1 || al.start < 0) return false
+        // test if the real CIGAR is encoded in a CG:B,I tag.  In this case the CIGAR field holds the placeholder
+        // <read length>S<reference length>N, or just <read length>S in files that predate the SAM specification
+        if (cigarArray.length === 0 || cigarArray[0].ltr !== 'S' || cigarArray[0].len !== lseq || al.start < 0) return false
         var p = seq_offset + ((lseq + 1) >> 1) + lseq
         while (p + 4 < block_end) {
             var tag = String.fromCharCode(ba[p]) + String.fromCharCode(ba[p + 1])
