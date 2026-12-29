@@ -503,6 +503,12 @@ interface CreateOptExtras {
     locus?: string | string[];
     nucleotideColors?: Partial<Record<Nucleotide, string>>;
 
+    /**
+     * Search ClinVar for the variant shown in an alignment or coverage popup, which sends its HGVS notation
+     * to NCBI.  Default true; set to false to make no such request.
+     */
+    clinvarLookup?: boolean;
+
     roi?: DefineROI[];
     tracks?: TrackLoad<TrackType>[];
 

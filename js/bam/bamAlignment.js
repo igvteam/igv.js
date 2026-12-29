@@ -142,9 +142,12 @@ class BamAlignment {
      * @param genomicLocation - 0-based genomic location
      * @param hiddenTags - Set of bam tags to hide
      * @param showTags - Set of bam tags to show (overrides hide/show rules)
+     * @param refBase - reference base at the location, for the HGVS notation of a mismatch
+     * @param genome
+     * @param clinvarLookup - search ClinVar (a request to NCBI) for the HGVS notation of a mismatch
      * @returns {*[]}
      */
-    async popupData(genomicLocation, hiddenTags, showTags, refBase, genome) {
+    async popupData(genomicLocation, hiddenTags, showTags, refBase, genome, clinvarLookup = false) {
 
         // if the user clicks on a base next to an insertion, show just the
         // inserted bases in a popup (like in desktop IGV).
@@ -176,15 +179,7 @@ class BamAlignment {
             if (readBase && readBase !== refBase && readBase !== '*') {
                 const hgvsNotation = await HGVS.createHGVSAnnotation(genome, this.chr, genomicLocation, refBase, readBase)
                 if (hgvsNotation) {
-                    const clinVarURL = await ClinVar.getClinVarURL(hgvsNotation)
-                    if (clinVarURL) {
-                        nameValues.push({
-                            name: 'ClinVar',
-                            value: `<a href='${clinVarURL}' target='_blank'>${hgvsNotation}</a>`
-                        })
-                    } else {
-                        nameValues.push({name: 'HGVS', value: hgvsNotation})
-                    }
+                    nameValues.push(await ClinVar.popupRow(hgvsNotation, clinvarLookup))
                 }
             }
         }

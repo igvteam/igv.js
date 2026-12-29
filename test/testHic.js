@@ -2,16 +2,18 @@ import { assert } from 'chai';
 import "./utils/mockObjects.js"
 import HicFile from '../node_modules/hic-straw/src/hicFile.js'
 import NodeLocalFile from '../node_modules/hic-straw/src/io/nodeLocalFile.mjs'
-import RemoteFile from "../node_modules/hic-straw/src/io/remoteFile.js"
 
 suite('HicFile', function () {
 
+    // The chr22 matrix of igv-data's test_chr22.hic at the 5 coarsest resolutions (2.5 Mb - 100 kb), with its
+    // blocks and normalization vectors.  Expected values are left out.
+    const chr22File = new NodeLocalFile({
+        "path": "test/data/hic/test_chr22.subset.hic",
+    })
+
     test('read header', async function () {
 
-        const file = new RemoteFile({
-            "url": "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/hic/test_chr22.hic",
-        })
-        const hicFile = new HicFile({file: file})
+        const hicFile = new HicFile({file: chr22File})
 
         await hicFile.readHeaderAndFooter()
         assert.equal(hicFile.magic, "HIC")
@@ -19,10 +21,7 @@ suite('HicFile', function () {
 
     test('read matrix', async function () {
 
-        const file = new RemoteFile({
-            "url": "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/hic/test_chr22.hic",
-        })
-        const hicFile = new HicFile({file: file})
+        const hicFile = new HicFile({file: chr22File})
         const matrix = await hicFile.getMatrix(22, 22)
         assert.ok(matrix)
     })
@@ -30,10 +29,7 @@ suite('HicFile', function () {
 
     test('read norm vector index', async function () {
 
-        const file = new RemoteFile({
-            "url": "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/hic/test_chr22.hic",
-        })
-        const hicFile = new HicFile({file: file})
+        const hicFile = new HicFile({file: chr22File})
 
         const normVectorIndex = await hicFile.getNormVectorIndex()
         assert.ok(normVectorIndex)
@@ -44,10 +40,7 @@ suite('HicFile', function () {
 
     test('read norm vector', async function () {
 
-        const file = new RemoteFile({
-            "url": "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/hic/test_chr22.hic",
-        })
-        const hicFile = new HicFile({file: file})
+        const hicFile = new HicFile({file: chr22File})
 
         const type = "KR"
         const chr = "22"

@@ -19,8 +19,9 @@ function calculateFeatureCoordinates(feature, bpStart, xScale) {
     let pw = px1 - px
 
     if (pw < 3) {
+        px -= (3 - pw) / 2
         pw = 3
-        px -= 1.5
+        px1 = px + pw
     }
 
     return {
@@ -250,7 +251,8 @@ function renderAminoAcidSequence(ctx, strand, exons, exonIndex, bpStart, bpPerPi
             }
             triplet += sequence
         }
-        return translationDict[plusStrand ? triplet : reverseComplementSequence(triplet)]
+        // Reference sequence is in lower case where it's soft-masked
+        return translationDict[(plusStrand ? triplet : reverseComplementSequence(triplet)).toUpperCase()]
     }
 
     const exon = exons[exonIndex]
