@@ -241,6 +241,43 @@ suite("testVariant", function () {
         assert.equal(features.length, 2)
     })
 
+    test("Zygosity", async function () {
+
+        const expected = {
+            "0/0": ["Homozygous reference", "homrefColor"],
+            "0/1": ["Heterozygous", "hetvarColor"],
+            "0/2": ["Heterozygous", "hetvarColor"],
+            "1/1": ["Homozygous variant", "homvarColor"],
+            "2|2": ["Homozygous variant", "homvarColor"],
+            "1/2": ["Heterozygous", "hetvarColor"],    // Two different alternate alleles
+            "2|1": ["Heterozygous", "hetvarColor"],
+            "1": ["Homozygous variant", "homvarColor"],
+            "1/1/2": ["Heterozygous", "hetvarColor"],
+            "./.": [undefined, "noCallColor"],
+            "./1": [undefined, "noCallColor"]
+        }
+        const genotypes = Object.keys(expected)
+        const vcf = "##fileformat=VCFv4.2\n" +
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\t" + genotypes.map((g, i) => `s${i}`).join("\t") + "\n" +
+            "chr1\t100\t.\tA\tC,G\t.\tPASS\t.\tGT\t" + genotypes.join("\t") + "\n"
+
+        const url = "data:," + encodeURIComponent(vcf)
+        const track = await Browser.prototype.createTrack.call(browser, {url, format: "vcf", indexed: false})
+        await track.postInit()
+        const features = await track.getFeatures("chr1", 0, 200)
+
+        const labels = features[0].calls.map(c => c.popupData().find(d => "Zygosity" === d.name)?.value)
+        assert.deepEqual(labels, genotypes.map(g => expected[g][0]))
+
+        const colors = []
+        const context = {
+            save() {}, restore() {},
+            fillRect() { colors.push(this.fillStyle) }
+        }
+        track.draw({context, pixelWidth: 200, pixelHeight: 200, bpPerPixel: 1, bpStart: 0, pixelTop: 0, features})
+        assert.deepEqual(colors.slice(-genotypes.length), genotypes.map(g => track[expected[g][1]]))
+    })
+
     test("Packing with insertion", async function () {
 
         // chr14	105246530	.	G	GT	.	.	Gene=AKT1;MutationCDS=c.100G>GT;MutationAA=p.C3D

@@ -353,32 +353,21 @@ class VariantTrack extends TrackBase {
                         if (call) {
                             const row = "COLLAPSED" === this.displayMode ? 0 : variant.row
                             const py = this.sampleYOffset + sampleNumber * this.sampleHeight + row * (callHeight + vGap)
-                            let allVar = true  // until proven otherwise
-                            let allRef = true
-                            let noCall = false
-
-                            if (call.genotype) {
-                                for (let g of call.genotype) {
-                                    if ('.' === g) {
-                                        noCall = true
-                                        break
-                                    } else {
-                                        if (g !== 0) allRef = false
-                                        if (g === 0) allVar = false
-                                    }
-                                }
-                            }
-
-                            if (!call.genotype) {
-                                context.fillStyle = this.noGenotypeColor
-                            } else if (noCall) {
-                                context.fillStyle = this.noCallColor
-                            } else if (allRef) {
-                                context.fillStyle = this.homrefColor
-                            } else if (allVar) {
-                                context.fillStyle = this.homvarColor
-                            } else {
-                                context.fillStyle = this.hetvarColor
+                            switch (call.zygosity) {
+                                case 'nocall':
+                                    context.fillStyle = this.noCallColor
+                                    break
+                                case 'homref':
+                                    context.fillStyle = this.homrefColor
+                                    break
+                                case 'homvar':
+                                    context.fillStyle = this.homvarColor
+                                    break
+                                case 'hetvar':
+                                    context.fillStyle = this.hetvarColor
+                                    break
+                                default:
+                                    context.fillStyle = this.noGenotypeColor
                             }
 
                             context.fillRect(x, py, w, callHeight)
