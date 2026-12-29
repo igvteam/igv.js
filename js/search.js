@@ -14,13 +14,21 @@ import {searchFeatures, searchWebService} from "./searchFeatures.js"
  * }
  * @param browser
  * @param string
+ * @param messages optional array, a message is added for each term that was recognized but could not be located
+ * reliably, an HGVS notation whose reference base does not match the genome for example
  * @returns {Promise<*>}
  */
-async function search(browser, string) {
+async function search(browser, string, messages = []) {
 
     if (undefined === string || '' === string.trim() || browser.genome?.isEmpty) {
         return
     }
+
+    // Normalize unicode dashes (e.g. en dash from pasted text) to a hyphen
+    string = string.replace(/[\u2010-\u2015\u2212]/g, "-")
+
+    // Ignore the protein change at the end of a name copied from ClinVar, e.g. "NM_000546.6(TP53):c.215C>G (p.Pro72Arg)"
+    string = string.replace(/\s+\(p\.[^()]*\)\s*$/, "")
 
     const loci = string.split(' ')
 
@@ -31,6 +39,16 @@ async function search(browser, string) {
         if (HGVS.isValidHGVS(locus)) {
             const hgvsResult = await HGVS.search(locus, browser)
             if (hgvsResult) {
+                if (hgvsResult.message) {
+                    messages.push(hgvsResult.message)
+                    return undefined
+                }
+                // As for any locus, the chromosome must be one the genome has
+                const chromosome = await browser.genome.loadChromosome(hgvsResult.chr)
+                if (!chromosome) {
+                    return undefined
+                }
+                hgvsResult.chr = chromosome.name
                 return hgvsResult
             }
         }
@@ -103,7 +121,7 @@ async function search(browser, string) {
     }
 
     // If nothing is found, consider possibility that loci name itself has spaces
-    if (list.length === 0) {
+    if (list.length === 0 && messages.length === 0) {
         const locusObject = await searchForLocus(string.replaceAll(' ', '+'))
         if (locusObject) {
             list.push(locusObject)
