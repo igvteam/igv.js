@@ -37,37 +37,11 @@ async function search(hgvs, browser) {
 
     const genome = browser.genome
 
-    // Determine type and extract accession and position
-    const idxG = hgvs.indexOf(":g.")
-    const idxC = hgvs.indexOf(":c.")
-    const idxP = hgvs.indexOf(":p.")
-    const idxN = hgvs.indexOf(":n.")
-    let type
-    let idx
-    if (idxG >= 0) {
-        type = "g"
-        idx = idxG
-    } else if (idxC >= 0) {
-        type = "c"
-        idx = idxC
-    } else if (idxN >= 0) {
-        type = "n"
-        idx = idxN
-    } else if (idxP >= 0) {
-        type = "p"
-        idx = idxP
-    } else {
-        return null
-    }
-    let accession = hgvs.substring(0, idx)
-    // Strip optional trailing gene symbol in parentheses, e.g., "NM_000302.3(PLOD1)" -> "NM_000302.3"
-    if (accession.endsWith(")")) {
-        const openIdx = accession.lastIndexOf('(')
-        if (openIdx > 0) {
-            accession = accession.substring(0, openIdx)
-        }
-    }
-    const positionPart = hgvs.substring(idx + 3) // skip ':g.' or ':c.' or ':p.'
+    // Accession, optional gene symbol in parentheses (e.g. "NM_000302.3(PLOD1)"), type, and position.  The type is
+    // the one that follows the accession, a notation can contain another further on ("delins[KY923049.1:g.1_466]").
+    const parts = hgvs.match(/^([A-Za-z0-9_.]+)(?:\([^)]+\))?:([gcnp])\.(.*)$/)
+    if (!parts) return null
+    const [, accession, type, positionPart] = parts
 
     if (type === "g") {
         // Handle both single positions (123) and ranges (123_456)

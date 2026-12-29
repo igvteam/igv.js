@@ -43,6 +43,12 @@ async function search(browser, string, messages = []) {
                     messages.push(hgvsResult.message)
                     return undefined
                 }
+                // As for any locus, the chromosome must be one the genome has
+                const chromosome = await browser.genome.loadChromosome(hgvsResult.chr)
+                if (!chromosome) {
+                    return undefined
+                }
+                hgvsResult.chr = chromosome.name
                 return hgvsResult
             }
         }

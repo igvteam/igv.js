@@ -4,31 +4,31 @@ import {assert} from 'chai'
 import Genome from "../js/genome/genome.js"
 import {getTrack} from "../js/trackFactory.js"
 import search from "../js/search.js"
+import fs from "fs"
+
+// The data files are extracts of the hg38 files igv.js reads for HGVS, for the genes used in these tests.  See
+// test/data/hgvs/readme.txt
+const dataDir = "test/data/hgvs/"
 
 const genomeConfig = {
-    "id": "hg38_1kg",
-    "ucscID": "hg38",
-    "blatDB": "hg38",
-    "name": "Human (hg38 1kg/GATK)",
-    "fastaURL": "https://1000genomes.s3.amazonaws.com/technical/reference/GRCh38_reference_genome/GRCh38_full_analysis_set_plus_decoy_hla.fa",
-    "indexURL": "https://1000genomes.s3.amazonaws.com/technical/reference/GRCh38_reference_genome/GRCh38_full_analysis_set_plus_decoy_hla.fa.fai",
-    "cytobandURL": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/cytoBandIdeo.txt.gz",
-    "aliasURL": "https://igv.org/genomes/data/hg38/hg38_alias.tab",
-    "chromSizesURL": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes",
-    "maneBbURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb",
-    "maneTrixURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.ix",
-    "rsdbURL": "https://igv.org/genomes/data/hg38/refSeqHistorical.bb",
-    "refseqDiffURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/ncbiRefSeq/ncbiRefSeqGenomicDiff.bb",
+    "id": "hg38",
+    "name": "Human (hg38), HGVS test extract",
+    "fastaURL": dataDir + "hg38.fa",
+    "indexed": false,
+    "aliasURL": dataDir + "hg38_alias.tab",
+    "chromSizesURL": "test/data/genomes/hg38.chrom.sizes",
+    "maneBbURL": dataDir + "mane.bb",
+    "maneTrixURL": dataDir + "mane.ix",
+    "rsdbURL": dataDir + "refSeqHistorical.bb",
+    "refseqDiffURL": dataDir + "ncbiRefSeqGenomicDiff.bb",
     "chromosomeOrder": "chr1,chr2,chr3,chr4,chr5,chr6,chr7,chr8,chr9,chr10,chr11,chr12,chr13,chr14,chr15,chr16,chr17,chr18,chr19,chr20,chr21,chr22,chrX,chrY"
 }
 
 const refseqTrack = {
     "name": "Refseq All",
     "format": "refgene",
-    "url": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/ncbiRefSeq.txt.gz",
-    "indexed": false,
-    "order": 1000001,
-    "infoURL": "https://www.ncbi.nlm.nih.gov/gene/?term=$$"
+    "url": dataDir + "ncbiRefSeq.txt",
+    "indexed": false
 }
 
 const browser = {
@@ -334,6 +334,16 @@ suite("testHGVS", function () {
         results = await search(browser, "NM_000546.6:c.215G>C", messages)
         assert.isUndefined(results)
         assert.equal(messages.length, 1)
+
+        // A sequence the genome does not have is not a result
+        assert.isUndefined(await search(browser, "NC_999999.1:g.100"))
+    })
+
+    // The type of a notation is the one that follows the accession.  This one has a transcript that is not in the
+    // test data, and a genomic position of another sequence further on.
+    test("notation within a notation", async function () {
+        assert.isNull(await HGVS.search("NM_019098.4:c.904-2824_1782-8208delins[KY923049.1:g.1_466]", browser))
+        assert.equal((await HGVS.search("NM_000546.6:c.215_216delins[KY923049.1:g.1_466]", browser)).start, 7676152)
     })
 
     // BRAF has a MANE Select and a MANE Plus Clinical transcript, a gene symbol refers to MANE Select (V600E).
@@ -392,6 +402,73 @@ suite("testHGVS", function () {
         expected = "NM_000314.8:c.-216C>T"
         hgvs = await HGVS.createHGVSAnnotation(browser.genome, "chr10", 87864253, 'C', 'T')
         assert.equal(hgvs, expected)
+    })
+
+
+    // Names from the ClinVar variant_summary file with the location ClinVar gives them, chosen to cover each region
+    // of a transcript (coding, UTR, intron), each kind of change, both strands, and transcripts with bases missing
+    // from the genome.  The location of a deletion or duplication is the left aligned one of ClinVar's VCF fields.
+    // Positions are 1-based.  The same table can be used to test other implementations.
+    test("clinvar table", async function () {
+
+        this.timeout(60000)
+
+        const rows = fs.readFileSync(dataDir + "clinvar.tsv", "utf8").split("\n")
+            .filter(line => line && !line.startsWith("#"))
+            .map(line => line.split("\t"))
+        assert.isAbove(rows.length, 500)
+
+        const failures = []
+        for (const [hgvs, chr, start, end] of rows) {
+            const result = await HGVS.search(hgvs, browser)
+            const found = result && result.chr ? `${result.chr}:${result.start + 1}-${result.end}` : String(result && result.message)
+            if (found !== `${chr}:${start}-${end}`) {
+                failures.push(`${hgvs} expected ${chr}:${start}-${end} found ${found}`)
+            }
+        }
+        assert.deepEqual(failures, [])
+    })
+
+    // The notation IGV shows for a base, searched for, must lead back to that base.  This is checked for every
+    // exon base of the MANE transcripts in the test data, the first bases of each intron, and the bases just
+    // outside each transcript.
+    test("round trip", async function () {
+
+        this.timeout(120000)
+
+        const genome = browser.genome
+        const genes = new Set(fs.readFileSync(dataDir + "clinvar.tsv", "utf8").split("\n")
+            .filter(line => line && !line.startsWith("#"))
+            .map(line => line.split("\t")[4]))
+
+        const failures = []
+        let count = 0
+        let transcripts = 0
+        for (const gene of genes) {
+            const transcript = await genome.getManeTranscript(gene)
+            if (!transcript || !transcript.exons) continue    // Not all are in MANE
+            transcripts++
+            const positions = new Set([transcript.start - 2, transcript.start - 1, transcript.end, transcript.end + 1])
+            for (const exon of transcript.exons) {
+                for (let p = exon.start - 3; p < exon.end + 3; p++) positions.add(p)
+            }
+            for (const position of positions) {
+                const base = await genome.getSequence(transcript.chr, position, position + 1)
+                if (!base || !"ACGT".includes(base.toUpperCase())) continue
+                const ref = base.toUpperCase()
+                const alt = ref === 'A' ? 'C' : 'A'
+                const annotation = await HGVS.createHGVSAnnotation(genome, transcript.chr, position, ref, alt)
+                const result = annotation ? await HGVS.search(annotation, browser) : undefined
+                count++
+                if (!(result && result.chr === transcript.chr && result.start === position && result.end === position + 1)) {
+                    const found = result && result.chr ? `${result.chr}:${result.start}-${result.end}` : String(result && result.message)
+                    failures.push(`${transcript.chr}:${position} ${annotation} found ${found}`)
+                }
+            }
+        }
+        assert.isAbove(transcripts, 15)
+        assert.isAbove(count, 50000)
+        assert.deepEqual(failures.slice(0, 20), [], `${failures.length} of ${count} positions`)
     })
 
 })
