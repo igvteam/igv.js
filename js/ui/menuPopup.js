@@ -2,6 +2,7 @@ import makeDraggable from "./utils/draggable.js"
 import {attachDialogCloseHandlerWithParent} from "./utils/ui-utils.js"
 import * as DOMUtils from "./utils/dom-utils.js"
 import {createCheckbox} from "../igv-icons.js"
+import {sanitizeHTML} from "../util/sanitize.js"
 
 class MenuPopup {
     constructor(parent) {
@@ -90,13 +91,14 @@ class MenuPopup {
                 element = item.element;
             } else if (typeof item.label === 'string') {
                 element = document.createElement('div');
-                element.innerHTML = item.label;
+                element.innerHTML = sanitizeHTML(item.label);
             } else if (typeof item === 'string') {
 
                 if (item.startsWith("<")) {
                     const tempDiv = document.createElement('div');
-                    tempDiv.innerHTML = item;
-                    element = tempDiv.firstChild;
+                    tempDiv.innerHTML = sanitizeHTML(item);
+                    // The div itself if sanitizing left no element
+                    element = tempDiv.firstElementChild ?? tempDiv;
                 } else {
                     element = document.createElement('div');
                     element.textContent = item;
@@ -232,7 +234,7 @@ function createMenuElements(itemList, hide) {
             el = document.createElement('hr')
         } else if (typeof item === 'string') {
             el = DOMUtils.div({class: 'context-menu'})
-            el.innerHTML = item
+            el.innerHTML = sanitizeHTML(item)
         } else if (item instanceof Node) {
             el = item
         } else {
@@ -271,7 +273,7 @@ function createMenuElements(itemList, hide) {
             else {
                 el = DOMUtils.div({class: 'context-menu'})
                 if (typeof item.label === 'string') {
-                    el.innerHTML = item.label
+                    el.innerHTML = sanitizeHTML(item.label)
                 }
             }
 

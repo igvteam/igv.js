@@ -3,6 +3,9 @@ import * as DOMUtils from "./ui/utils/dom-utils.js"
 import {prettyBasePairNumber, validateGenomicExtent} from "./util/igvUtils.js"
 import GenomeUtils from "./genome/genomeUtils.js"
 
+// Non-breaking space, the margin of the multi-locus labels.  They are set as text, not html.
+const margin = '\u00a0'
+
 // Reference frame classes.  Converts domain coordinates (usually genomic) to pixel coordinates
 
 class ReferenceFrame {
@@ -165,22 +168,17 @@ class ReferenceFrame {
     }
 
     getMultiLocusLabelBPLengthOnly(pixels) {
-        const margin = '&nbsp'
-        const space = '&nbsp &nbsp'
         const ss = Math.floor(this.start) + 1
         const ee = Math.round(this.start + this.bpPerPixel * pixels)
         return `${margin}${this.chr}${margin}${prettyBasePairNumber(ee - ss)}${margin}`
     }
 
     getMultiLocusLabelLocusOnly(pixels) {
-        const margin = '&nbsp'
         const {chr, start, end} = this.getPresentationLocusComponents(pixels)
         return `${margin}${chr}:${start}-${end}${margin}`
     }
 
     getMultiLocusLabel(pixels) {
-        const margin = '&nbsp'
-        const space = '&nbsp &nbsp'
         const {chr, start, end} = this.getPresentationLocusComponents(pixels)
         const ss = Math.floor(this.start) + 1
         const ee = Math.round(this.start + this.bpPerPixel * pixels)

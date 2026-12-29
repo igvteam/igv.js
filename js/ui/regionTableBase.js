@@ -1,6 +1,7 @@
 import * as DOMUtils from "./utils/dom-utils.js"
 import {createIcon} from "./utils/icons.js"
 import makeDraggable from "./utils/draggable.js"
+import {sanitizeHTML} from "../util/sanitize.js"
 
 class RegionTableBase {
     constructor(config) {
@@ -42,7 +43,8 @@ class RegionTableBase {
         // header title
         const div = DOMUtils.div()
         dom.appendChild(div)
-        div.innerHTML = headerTitle
+        // The title can include a track name or a read name
+        div.innerHTML = sanitizeHTML(headerTitle)
 
         // table dismiss button
         const dismiss = DOMUtils.div()

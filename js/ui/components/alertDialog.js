@@ -1,4 +1,4 @@
-import DOMPurify from "../../../node_modules/dompurify/dist/purify.es.mjs"
+import {sanitizeHTML} from "../../util/sanitize.js"
 import makeDraggable from "../utils/draggable.js"
 import {httpMessages} from "../../util/loadFailure.js"
 
@@ -160,7 +160,7 @@ class AlertDialog {
             string = httpMessages[string];
         }
 
-        this.body.innerHTML = DOMPurify.sanitize(string).replaceAll('\n', '<br>')
+        this.body.innerHTML = sanitizeHTML(string ?? '').replaceAll('\n', '<br>')
 
         this.callback = callback
         this.container.style.display = 'flex'

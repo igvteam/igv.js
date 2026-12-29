@@ -53,6 +53,16 @@ Public API is `js/index.js` (the default export object); `igv.createBrowser(div,
 
 `Browser` attaches a **shadow root** to the container div and adopts a stylesheet built from the generated `embedCss.js` string. igv.js styles are therefore fully isolated from the host page — and the reason a CSS edit is invisible until `npm run updateCSS` is run. Anything that queries the DOM must go through the shadow root, not `document`.
 
+### Untrusted text and `innerHTML`
+
+Text that igv.js did not write is untrusted: anything read from a data file (feature names, VCF fields, read names and tags, sample and attribute names), a file name or URL, a track line, a genome's files (sequence names), a session, or a server response. It must never reach `innerHTML` (or `insertAdjacentHTML`, `outerHTML`) as is, since markup in it would run in the host page's origin.
+
+- **Plain text** (a sequence, a chromosome name, an attribute name, a table cell): set it with `textContent`, using `\u00a0` where a `&nbsp;` is wanted.
+- **Html that is meant to render** (a track label, a popup row with a link): pass the whole string through `sanitizeHTML` (`js/util/sanitize.js`) at the point it is assigned. It removes what can run script, elements and styles that load a resource (images, media, `url(...)`), forms, and styles that position an element over the page; it makes links open in a new tab with `rel="noopener noreferrer"`; and it leaves other markup alone.
+- Sanitize at the sink, not where the value is read, so `trackclick` listeners and `popupData` callers still get the raw values. Popup rows from `popupData` are sanitized in `formatPopoverText`; a string returned by a host's `trackclick` listener is the host's own html and is not. Menu items (string items and `label`) are sanitized in `js/ui/menuPopup.js`, so code that builds a menu passes them as is.
+- Don't call DOMPurify directly for this: the configuration (allowed link schemes, the blocked tags, the style hook) lives in `sanitize.js`.
+- A change to one of these paths gets a case in `test/testSanitize.js`, which points the sanitizer at a jsdom window because DOMPurify does nothing with the mock document.
+
 ### Column layout (the key to multi-locus view)
 
 `browser.columnContainer` is a flex row of columns created in a fixed order: axis, sample-info, sample-name, one `igv-column` **per locus** (separated by `igv-column-shim` elements), scrollbar, track drag handles, gear menu (gear can be moved to the left via `gearColumnPosition`). Multi-locus view is implemented by adding columns, not by nesting panels — see `viewportColumnManager.js`, `browser.addMultiLocusPanel`/`removeMultiLocusPanel`.

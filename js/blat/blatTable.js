@@ -31,7 +31,8 @@ class BlatTable extends RegionTableBase {
             this.tableDOM.insertBefore(dom, this.tableColumnTitles)
             dom.style.height = 'auto'
             dom.style.maxHeight = '128px'
-            dom.innerHTML = config.description
+            // The query sequence can come from a session
+            dom.textContent = config.description
 
             // Select one or more rows ...
             dom = DOMUtils.div({ class: 'igv-roi-table-goto-explainer' })

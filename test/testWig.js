@@ -60,14 +60,16 @@ suite("testWig", function () {
      */
     test("wig query", async function () {
 
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/wig/ENCFF000ARZ.wig"
+        // Two regions of ENCFF000ARZ.wig (igv-data repository, data/test/wig), chr8:60,870,000-60,890,000 and
+        // chr8:61,420,000-62,085,000
+        const url = "test/data/wig/ENCFF000ARZ.subset.wig"
 
         const wigFeatureSource = FeatureSource({format: 'wig', url: url}, genome)
 
         const chr = "chr8"
         const allFeatures = await wigFeatureSource.getFeatures({chr})
-        assert.equal(allFeatures.length, 127840)
-        assert.equal(allFeatures[allFeatures.length - 1].start, 63919400)
+        assert.equal(allFeatures.length, 25558)
+        assert.equal(allFeatures[allFeatures.length - 1].start, 62084975)
 
         const start = 60879301 + 10
         const end = 60879526 + 10
@@ -77,7 +79,9 @@ suite("testWig", function () {
 
     test("wig summarize", async function () {
 
-        const url = "https://raw.githubusercontent.com/igvteam/igv-data/refs/heads/main/data/test/wig/ENCFF000ARZ.wig"
+        // Two regions of ENCFF000ARZ.wig (igv-data repository, data/test/wig), chr8:60,870,000-60,890,000 and
+        // chr8:61,420,000-62,085,000
+        const url = "test/data/wig/ENCFF000ARZ.subset.wig"
 
         const wigFeatureSource = FeatureSource({format: 'wig', url: url}, genome)
 

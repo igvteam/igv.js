@@ -34,7 +34,8 @@ class ROIMenu {
     }
 
     menuItems(feature, roiSet, event, roiManager, columnContainer, regionElement) {
-        const items = feature.name ? [`<b>${feature.name}</b><br/>`]  : []
+        // Names can come from a data file.  The menu popup sanitizes its items.
+        const items = feature.name ? [`<b>${feature.name}</b><br/>`] : []
         if ('name' in roiSet) items.push(`<b>ROI Set: ${roiSet.name}</b>`)
         if (items.length > 0) items.push(`<hr/>`)
 
