@@ -48,6 +48,49 @@ suite("testVariant", function () {
         }
     })
 
+    test("Allele frequency with multiple alternate alleles", async function () {
+
+        // One AF value per alternate allele, "." if missing
+        const vcf = (af) => "##fileformat=VCFv4.2\n" +
+            '##INFO=<ID=AF,Number=A,Type=Float,Description="Allele Frequency">\n' +
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n" +
+            `chr1\t100\t.\tA\tC,G\t.\tPASS\t${af}\n`
+
+        const draw = async (af) => {
+            const url = "data:," + encodeURIComponent(vcf(af))
+            const track = await Browser.prototype.createTrack.call(browser, {url, format: "vcf", indexed: false})
+            await track.postInit()
+            assert.equal(track.colorBy, "AF")
+            const features = await track.getFeatures("chr1", 0, 200)
+            assert.equal(features.length, 1)
+
+            const rects = []
+            const context = {
+                save() {}, restore() {},
+                fillRect(x, y, w, h) { rects.push({color: this.fillStyle, h}) }
+            }
+            track.draw({context, pixelWidth: 200, pixelHeight: 50, bpPerPixel: 1, bpStart: 0, pixelTop: 0, features})
+            const {refColor, altColor, expandedVariantHeight} = track
+            const fraction = (color) => rects.filter(r => r.color === color)
+                .reduce((sum, r) => sum + r.h / expandedVariantHeight, 0)
+            return {ref: fraction(refColor), alt: fraction(altColor), gray: fraction("gray")}
+        }
+
+        const check = async (af, expected) => {
+            const actual = await draw(af)
+            for (let key of Object.keys(expected)) {
+                assert.closeTo(actual[key], expected[key], 1e-6, `${af} ${key}`)
+            }
+        }
+
+        await check("AF=0.25", {ref: 0.75, alt: 0.25, gray: 0})
+        await check("AF=0", {ref: 1, alt: 0, gray: 0})
+        await check("AF=0.25,0.5", {ref: 0.25, alt: 0.75, gray: 0})
+        await check("AF=0.25,.", {ref: 0.75, alt: 0.25, gray: 0})
+        await check("AF=.", {ref: 0, alt: 0, gray: 1})   // Same as no AF
+        await check("DP=10", {ref: 0, alt: 0, gray: 1})
+    })
+
     test("No variants", async function () {
         const reader = new FeatureFileReader({
             format: "vcf",

@@ -312,7 +312,7 @@ class VariantTrack extends TrackBase {
                 } catch (e) {
                     console.log(e)
                 }
-                if ("AF" === this.colorBy && af) {
+                if ("AF" === this.colorBy && af !== undefined) {
                     const hAlt = Math.min(1, af) * h
                     const hRef = h - hAlt
                     context.fillStyle = variant.isFiltered() ? this.refColorFiltered : this.refColor
@@ -417,7 +417,7 @@ class VariantTrack extends TrackBase {
 
         if (this.colorBy && 'none' !== this.colorBy) {
 
-            const value = v.getAttributeValue(this.colorBy)
+            const value = "AF" === this.colorBy ? v.alleleFreq() : v.getAttributeValue(this.colorBy)
             variantColor = value !== undefined ? this.getVariantColorTable(this.colorBy).getColor(value) : "gray"
 
         } else if (this.color) {
