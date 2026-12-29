@@ -26,8 +26,8 @@ function isValidHGVS(notation) {
 
 /**
  * Searches for the given HGVS notation in the provided genome.
- * Returns a SearchResult with the corresponding chromosome and position if found,
- * otherwise returns null.
+ * Returns the locus {chr, start, end} if found, otherwise null.  If the notation was read but can not be
+ * located reliably (the reference base does not match the genome, for example) returns {message}, with no locus.
  */
 async function search(hgvs, browser) {
 
@@ -70,21 +70,16 @@ async function search(hgvs, browser) {
     const positionPart = hgvs.substring(idx + 3) // skip ':g.' or ':c.' or ':p.'
 
     if (type === "g") {
-        if (!positionPart) return null
-        // Match genomic positions including:
-        // - Simple position: 123
-        // - Range: 123_456
-        // - Uncertain positions: 123_? or ?_456 or (123_456)
-        // Extract just the numeric positions, ignoring variant notation after
-        const match = positionPart.match(/^\(?(\d+)(?:_(\d+|\?))?/)
-        if (!match) return null
-        const start = parseInt(match[1], 10)
-        const endGroup = match[2]
-        // If end is '?' or undefined, use start as end
-        const end = (endGroup && endGroup !== '?') ? parseInt(endGroup, 10) : start
+        // Handle both single positions (123) and ranges (123_456)
+        const matcher = positionPart.match(/^(\d+)(?:_(\d+))?/)
+        if (!matcher) return null
+        if (isIncomplete(positionPart, matcher)) return incompleteResult(hgvs)
+        const start = parseInt(matcher[1], 10)
+        const end = matcher[2] !== undefined ? parseInt(matcher[2], 10) : start
         const aliasRecord = await genome.getAliasRecord(accession)
         const chr = aliasRecord ? aliasRecord.chr : accession
-        return {chr, start: start - 1, end: end}
+        // UCSC style: 0-based start, half-open end. HGVS g. is 1-based inclusive.
+        return createResult(hgvs, positionPart.substring(matcher[0].length), genome, accession, null, chr, start - 1, end)
 
     } else if (type === "p") {
 
@@ -130,152 +125,263 @@ async function search(hgvs, browser) {
         const transcript = await getTranscript(browser, accession)
         if (!transcript) return null
 
-        // Parse signed position with optional range and intronic offset (e.g., n.123, n.123_456, n.-7080_-1781, n.123+5)
-        const matcher = positionPart.match(/^(-?\d+)(?:_(-?\d+))?([+-]\d+)?/)
+        // Each end of the range has an optional intronic offset (e.g., n.123, n.123_456, n.-7080_-1781, n.123+5_200-3)
+        const matcher = positionPart.match(/^(-?\d+)([+-]\d+)?(?:_(-?\d+)([+-]\d+)?)?/)
         if (!matcher) return null
-
-        let t1 = parseInt(matcher[1], 10)
-        const t2Str = matcher[2]
-        let t2 = t2Str != null ? parseInt(t2Str, 10) : t1
+        if (isIncomplete(positionPart, matcher)) return incompleteResult(hgvs)
 
         // Adjust for transcript bases missing from the genome
         const gaps = await getTranscriptGaps(genome, accession, transcript, false)
         if (!gaps) return null
-        if (t1 > 0) t1 = removeGaps(t1, gaps)
-        if (t2 > 0) t2 = removeGaps(t2, gaps)
-        if (t1 === undefined || t2 === undefined) return null
 
-        // Map both transcript positions to genomic
-        let g1 = transcriptPositionToGenomicPosition(transcript, t1)
-        let g2 = transcriptPositionToGenomicPosition(transcript, t2)
-        if (g1 <= 0 || g2 <= 0) return null
-
-        // Apply intronic offset (if any) to BOTH endpoints, strand-aware
-        const offsetStr = matcher[3]
-        if (offsetStr) {
-            let offset = parseInt(offsetStr, 10)
-            if (transcript.strand === '-') offset = -offset
-            g1 += offset
-            g2 += offset
+        for (const i of [1, 3]) {
+            if (matcher[i] === undefined || matcher[i].startsWith("-")) continue
+            const error = await checkIntronAnchor(hgvs, transcript, "n.", parseInt(matcher[i], 10), matcher[i + 1],
+                n => nonCodingToGenomicPosition(transcript, n, undefined, gaps))
+            if (error) return error
         }
 
+        // Map both ends to genomic; if single, both are the same
+        const g1 = nonCodingToGenomicPosition(transcript, parseInt(matcher[1], 10), matcher[2], gaps)
+        const g2 = matcher[3] === undefined ? g1 :
+            nonCodingToGenomicPosition(transcript, parseInt(matcher[3], 10), matcher[4], gaps)
+        if (g1 <= 0 || g2 <= 0) return null
+
         // Normalize to genomic span regardless of strand
-        const regionStart = Math.min(g1, g2)
-        const regionEndInclusive = Math.max(g1, g2)
-        const halfOpenEnd = regionEndInclusive + 1
-        return {chr: transcript.chr, start: regionStart, end: halfOpenEnd}
+        return createResult(hgvs, positionPart.substring(matcher[0].length), genome, accession, transcript,
+            transcript.chr, Math.min(g1, g2), Math.max(g1, g2) + 1)
 
     } else { // "c"
 
+        // Coding / UTR mapping
         const transcript = await getTranscript(browser, accession)
-        if (transcript) {
-            // UTR 5' c.-N with optional range and intronic offset (e.g., c.-211_-215 or c.-211-1058C>G)
-            const utr5Matcher = positionPart.match(/^-(\d+)(?:_-(\d+))?([+-]\d+)?/)
-            if (utr5Matcher) {
-                const n1 = parseInt(utr5Matcher[1], 10)
-                const n2Str = utr5Matcher[2]
-                const n2 = n2Str != null ? parseInt(n2Str, 10) : null
-                const gaps = await getTranscriptGaps(genome, accession, transcript, false)
-                if (!gaps) return null
-                const firstCoding = await firstCodingBase(genome, accession, transcript, gaps)
-                if (firstCoding !== undefined) {
-                    let g1 = utrToGenomicPosition(transcript, firstCoding - n1, gaps)
-                    let g2 = n2 != null ? utrToGenomicPosition(transcript, firstCoding - n2, gaps) : g1
-                    if (g1 <= 0 || g2 <= 0) return null
-                    // Apply intronic offset (single value) to both ends if present
-                    const offsetStr = utr5Matcher[3]
-                    if (offsetStr) {
-                        let offset = parseInt(offsetStr, 10)
-                        if (transcript.strand === '-') offset = -offset
-                        g1 += offset
-                        g2 += offset
-                    }
-                    const start = Math.min(g1, g2)
-                    const endInclusive = Math.max(g1, g2)
-                    const endExclusive = endInclusive + 1
-                    return {resultType: "LOCUS", chr: transcript.chr, start, end: endExclusive}
-                }
-                return null
-            }
+        if (!transcript) return null
 
-            // UTR 3' c.*N with optional range and intronic offset (e.g., c.*526_*529delATCA or c.*123+45)
-            const utr3Matcher = positionPart.match(/^\*(\d+)(?:_\*(\d+))?([+-]\d+)?/)
-            if (utr3Matcher) {
-                const n1 = parseInt(utr3Matcher[1], 10)
-                const n2Str = utr3Matcher[2]
-                const n2 = n2Str != null ? parseInt(n2Str, 10) : null
-                const gaps = await getTranscriptGaps(genome, accession, transcript, false)
-                if (!gaps) return null
-                const lastCoding = lastCodingBase(transcript, gaps)
-                if (lastCoding !== undefined) {
-                    let g1 = utrToGenomicPosition(transcript, lastCoding + n1, gaps)
-                    let g2 = n2 != null ? utrToGenomicPosition(transcript, lastCoding + n2, gaps) : g1
-                    if (g1 <= 0 || g2 <= 0) return null
-                    // Apply intronic offset (single value) to both ends if present
-                    const offsetStr = utr3Matcher[3]
-                    if (offsetStr) {
-                        let offset = parseInt(offsetStr, 10)
-                        if (transcript.strand === '-') offset = -offset
-                        g1 += offset
-                        g2 += offset
-                    }
-                    const start = Math.min(g1, g2)
-                    const endInclusive = Math.max(g1, g2)
-                    const endExclusive = endInclusive + 1
-                    return {resultType: "LOCUS", chr: transcript.chr, start, end: endExclusive}
-                }
-                return null
-            }
+        // Each end of the range has an optional 5' UTR (-) or 3' UTR (*) prefix and an optional intronic
+        // offset (e.g., c.215, c.-211-1058, c.*526_*529, c.-5_10, c.96+1_97-1)
+        const matcher = positionPart.match(/^([-*]?)(\d+)([+-]\d+)?(?:_([-*]?)(\d+)([+-]\d+)?)?/)
+        if (!matcher) return null
+        if (isIncomplete(positionPart, matcher)) return incompleteResult(hgvs)
 
-            // CDS position with optional range
-            // First parse endpoints c.X(_Y)? ignoring intronic offsets
-            const cpos = positionPart.match(/^(\d+)(?:_(\d+))?/)
-            if (!cpos) return null
-            const c1 = parseInt(cpos[1], 10)
-            const c2Str = cpos[2]
-            const c2 = c2Str != null ? parseInt(c2Str, 10) : c1
-
-            // Map both coding positions to genomic, adjusting for transcript bases missing from the genome
-            const gaps = await getTranscriptGaps(genome, accession, transcript, true)
-            if (!gaps) return null
-            const p1 = removeGaps(c1, gaps)
-            const p2 = removeGaps(c2, gaps)
-            if (p1 === undefined || p2 === undefined) return null
-            let g1 = codingToGenomePosition(transcript, p1)
-            let g2 = codingToGenomePosition(transcript, p2)
-            if (g1 <= 0 || g2 <= 0) return null
-
-            // Now parse optional intronic offsets for each endpoint separately
-            // Patterns like: 123+5 or 123-2 at the beginning, optionally followed by _ and second with offset
-            const offs = positionPart.match(/^(\d+)([+-]\d+)?(?:_(\d+)([+-]\d+)?)?/)
-            if (offs) {
-                const off1Str = offs[2]
-                const off2Str = offs[4]
-                if (off1Str) {
-                    let off1 = parseInt(off1Str, 10)
-                    if (transcript.strand === '-') off1 = -off1
-                    g1 += off1
-                }
-                if (off2Str) {
-                    let off2 = parseInt(off2Str, 10)
-                    if (transcript.strand === '-') off2 = -off2
-                    g2 += off2
-                }
-            }
-
-            // If there is no explicit second coding position, ensure single-site locus
-            if (c2Str == null) {
-                g2 = g1
-            }
-
-            const start = Math.min(g1, g2)
-            const endInclusive = Math.max(g1, g2)
-            const endExclusive = endInclusive + 1
-            return {chr: transcript.chr, start, end: endExclusive}
+        for (const i of [1, 4]) {
+            if (matcher[i + 1] === undefined) continue
+            const prefix = matcher[i]
+            const error = await checkIntronAnchor(hgvs, transcript, "c." + prefix, parseInt(matcher[i + 1], 10), matcher[i + 2],
+                n => codingToGenomicPosition(genome, accession, transcript, prefix, n, undefined))
+            if (error) return error
         }
-        return null
+
+        const g1 = await codingToGenomicPosition(genome, accession, transcript, matcher[1], parseInt(matcher[2], 10), matcher[3])
+        const g2 = matcher[5] === undefined ? g1 :
+            await codingToGenomicPosition(genome, accession, transcript, matcher[4], parseInt(matcher[5], 10), matcher[6])
+        if (g1 <= 0 || g2 <= 0) return null
+
+        return createResult(hgvs, positionPart.substring(matcher[0].length), genome, accession, transcript,
+            transcript.chr, Math.min(g1, g2), Math.max(g1, g2) + 1)
     }
 
+}
+
+/**
+ * True if only part of the position could be parsed, for example the uncertain range "c.96+?_97-?".  The
+ * location would be misleading.
+ */
+function isIncomplete(positionPart, matcher) {
+    const next = positionPart.charAt(matcher[0].length)
+    return next !== "" && "_+-?*".includes(next)
+}
+
+/**
+ * For error messages.  Names the transcript used if the notation does not, e.g. "BRAF:c.1799T>A".
+ */
+function withTranscript(hgvs, transcript) {
+    if (!transcript) return hgvs
+    const id = transcript.id || transcript.name
+    const ncbiId = transcript.ncbiId   // MANE transcripts are named by Ensembl id
+    const accession = hgvs.substring(0, hgvs.indexOf(':')).replace(/\(.*/, "").toUpperCase()
+    if (!id || accession === String(id).toUpperCase() || (ncbiId && accession === ncbiId.toUpperCase())) return hgvs
+    return `${hgvs} (transcript ${ncbiId || id})`
+}
+
+/**
+ * A result for a notation that can not be located reliably.  The message says why.
+ */
+function errorResult(message) {
+    return {message}
+}
+
+function incompleteResult(hgvs) {
+    return errorResult(`${hgvs}: the position is uncertain or can not be read`)
+}
+
+/**
+ * Convert one end of a coding (c.) position to a 0-based genomic position.  Returns -1 if it can not be mapped.
+ *
+ * @param prefix "-" for the 5' UTR, "*" for the 3' UTR, otherwise empty
+ * @param n the position, without the prefix
+ * @param offset intronic offset, or undefined
+ */
+async function codingToGenomicPosition(genome, accession, transcript, prefix, n, offset) {
+    let position
+    if (!prefix) {
+        // Adjust for transcript bases missing from the genome
+        const gaps = await getTranscriptGaps(genome, accession, transcript, true)
+        if (!gaps) return -1
+        const p = removeGaps(n, gaps)
+        if (p === undefined) return -1
+        position = codingToGenomePosition(transcript, p)
+    } else {
+        // UTR positions are counted along the exons from the first or last coding base
+        const utr5 = prefix === "-"
+        const gaps = await getTranscriptGaps(genome, accession, transcript, false)
+        if (!gaps) return -1
+        const codingBase = utr5 ? await firstCodingBase(genome, accession, transcript, gaps) : lastCodingBase(transcript, gaps)
+        if (codingBase === undefined) return -1
+        position = utrToGenomicPosition(transcript, utr5 ? codingBase - n : codingBase + n, gaps)
+    }
+    if (position <= 0) return -1
+    return applyOffset(transcript, position, offset)
+}
+
+/**
+ * Convert one end of a non-coding (n.) position to a 0-based genomic position.  Returns -1 if it can not be mapped.
+ *
+ * @param offset intronic offset, or undefined
+ */
+function nonCodingToGenomicPosition(transcript, t, offset, gaps) {
+    if (t > 0) t = removeGaps(t, gaps)
+    if (t === undefined) return -1
+    const position = transcriptPositionToGenomicPosition(transcript, t)
+    if (position <= 0) return -1
+    return applyOffset(transcript, position, offset)
+}
+
+/**
+ * An intronic offset is counted from the last base of an exon (+) or the first base of an exon (-).  Returns an
+ * error result if the position the offset is counted from is neither, the notation is not valid and the
+ * location would not be the one intended.  A valid position is suggested if there is one nearby.
+ *
+ * @param label     notation up to the position, for example "c." or "c.*"
+ * @param n         the position the offset is counted from
+ * @param offset    intronic offset, or undefined
+ * @param toGenomic converts a position to a 0-based genomic position, can be async
+ * @return an error result, or null if the notation is valid
+ */
+async function checkIntronAnchor(hgvs, transcript, label, n, offset, toGenomic) {
+    if (offset === undefined || !transcript.exons) return null
+    const last = offset.startsWith("+")
+    const position = await toGenomic(n)
+    if (position <= 0 || isExonEdge(transcript, position, last)) return null
+
+    // Outside the transcript there are no introns, the offset is a plain count of bases (e.g. c.-211-1058)
+    const target = applyOffset(transcript, position, offset)
+    if (position < transcript.start || position >= transcript.end ||
+        target < transcript.start || target >= transcript.end) return null
+
+    let message = `${withTranscript(hgvs, transcript)}: ${label}${n} is not the ${last ? "last" : "first"} base of an exon.`
+    // The search is limited to a few bases, a suggestion further away is as likely to be wrong
+    for (let k = 1; k <= 5 && !message.endsWith("?"); k++) {
+        for (const candidate of [n - k, n + k]) {
+            if (candidate > 0 && isExonEdge(transcript, await toGenomic(candidate), last)) {
+                message += `  Did you mean ${label}${candidate}${offset}?`
+                break
+            }
+        }
+    }
+    return errorResult(message)
+}
+
+/**
+ * True if the 0-based genomic position is the last, or first, base of an exon in the direction of transcription.
+ */
+function isExonEdge(transcript, position, last) {
+    const end = last === (transcript.strand === '+')
+    return transcript.exons.some(exon => position === (end ? exon.end - 1 : exon.start))
+}
+
+/**
+ * Apply an intronic offset, which is in the direction of transcription.
+ */
+function applyOffset(transcript, position, offset) {
+    if (offset === undefined) return position
+    const o = parseInt(offset, 10)
+    return transcript.strand === '-' ? position - o : position + o
+}
+
+/**
+ * Create the search result for a location, 0-based and half-open.  If the notation is a substitution, for
+ * example "c.215C>G", its reference base is compared to the genome.  A difference means the location is not the
+ * one intended, the result is an error.
+ *
+ * @param variant    the notation following the position, e.g. "C>G"
+ * @param transcript the transcript for "c" and "n" notations, otherwise null
+ */
+async function createResult(hgvs, variant, genome, accession, transcript, chr, start, end) {
+
+    const matcher = variant.match(/^([ACGTU])>/i)
+    const sequence = end - start === 1 && matcher ? await getSequence(genome, chr, start, end) : undefined
+    if (sequence && sequence.length === 1) {
+        const negative = transcript && transcript.strand === '-'
+        const genomeBase = negative ? complementBase(sequence.toUpperCase()) : sequence.toUpperCase()
+        let base = matcher[1].toUpperCase()
+        if (base === 'U') base = 'T'
+        if (base !== genomeBase && !(await isKnownMismatch(genome, accession, transcript, start))) {
+            return errorResult(`${withTranscript(hgvs, transcript)}: reference base ${base} does not match the genome, ` +
+                `which has ${genomeBase} at ${chr}:${end}${negative ? " (reverse strand)" : ""}`)
+        }
+    }
+    // Not a deletion-insertion, which can also be written with the deleted bases ("delAGinsGC")
+    if (/^(del|dup)(?!.*ins)/i.test(variant)) {
+        const shift = await leftAlignShift(genome, chr, start, end)
+        start -= shift
+        end -= shift
+    }
+    return {chr, start, end}
+}
+
+/**
+ * Return the genome sequence, or undefined if it is not available.
+ */
+async function getSequence(genome, chr, start, end) {
+    try {
+        return await genome.getSequence(chr, start, end)
+    } catch (e) {
+        log.error("Error fetching sequence", e)
+        return undefined
+    }
+}
+
+/**
+ * A deletion or duplication in a repeat has the same result at more than one position.  HGVS names the position
+ * furthest along the transcript, alignments and VCF files use the leftmost position on the genome.  Returns the
+ * number of bases the 0-based half-open interval can be moved left with the same result.
+ */
+async function leftAlignShift(genome, chr, start, end) {
+    const chunk = 100
+    let shift = 0
+    while (start - shift > 0) {
+        const n = Math.min(chunk, start - shift)
+        const left = await getSequence(genome, chr, start - shift - n, start - shift)
+        const right = await getSequence(genome, chr, end - shift - n, end - shift)
+        if (!left || !right || left.length !== n || right.length !== n) break
+        let i = 0
+        while (i < n && "ACGT".includes(left.charAt(n - 1 - i).toUpperCase()) &&
+        left.charAt(n - 1 - i).toUpperCase() === right.charAt(n - 1 - i).toUpperCase()) {
+            i++
+        }
+        shift += i
+        if (i < n) break
+    }
+    return shift
+}
+
+/**
+ * True if the transcript is known to differ from the genome at the position.
+ */
+async function isKnownMismatch(genome, accession, transcript, position) {
+    const diffs = transcript ? await genome.getRefseqDiffs(accession, transcript) : null
+    return (diffs || []).some(diff =>
+        diff.name && diff.name.startsWith("Mismatch") && diff.start <= position && position < diff.end)
 }
 
 async function getTranscript(browser, accession) {
@@ -290,7 +396,7 @@ function transcriptPositionToGenomicPosition(transcript, transcriptPos) {
     // Handle positions upstream of transcript start (negative n. values)
     if (transcriptPos <= 0) {
         const d = Math.abs(transcriptPos)
-        return transcript.strand === '+' ? (transcript.start - d) : (transcript.end + d)
+        return transcript.strand === '+' ? (transcript.start - d) : (transcript.end + d - 1)
     }
 
     const exons = transcript.exons

@@ -3,6 +3,7 @@ import {HGVS} from "../js/genome/hgvs.js"
 import {assert} from 'chai'
 import Genome from "../js/genome/genome.js"
 import {getTrack} from "../js/trackFactory.js"
+import search from "../js/search.js"
 
 const genomeConfig = {
     "id": "hg38_1kg",
@@ -16,7 +17,7 @@ const genomeConfig = {
     "chromSizesURL": "https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.chrom.sizes",
     "maneBbURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.bb",
     "maneTrixURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/mane/mane.1.0.ix",
-    "rsdbURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/ncbiRefSeq/refSeqHistorical.bb",
+    "rsdbURL": "https://igv.org/genomes/data/hg38/refSeqHistorical.bb",
     "refseqDiffURL": "https://hgdownload.soe.ucsc.edu/gbdb/hg38/ncbiRefSeq/ncbiRefSeqGenomicDiff.bb",
     "chromosomeOrder": "chr1,chr2,chr3,chr4,chr5,chr6,chr7,chr8,chr9,chr10,chr11,chr12,chr13,chr14,chr15,chr16,chr17,chr18,chr19,chr20,chr21,chr22,chrX,chrY"
 }
@@ -40,10 +41,17 @@ await track.getFeatures("chr1", 0, 1000000000)  // Pre-load features
 /**
  * Return a browser that finds only the given copy of a transcript.  Some transcripts are also on patch scaffolds.
  */
-async function transcriptBrowser(accession, chr, start, end) {
+async function transcriptBrowser(accession, chr, start = 0, end = Number.MAX_SAFE_INTEGER) {
     const features = await track.getFeatures(chr, start, end)
     const transcript = features.find(f => Object.values(f).includes(accession))
     return {genome: browser.genome, tracks: [{searchable: true, search: async () => transcript}]}
+}
+
+/**
+ * Search for an HGVS notation, using the copy of its transcript on the given chromosome.
+ */
+async function searchOn(chr, hgvs) {
+    return HGVS.search(hgvs, await transcriptBrowser(hgvs.split(/[(:]/)[0], chr))
 }
 
 suite("testHGVS", function () {
@@ -180,11 +188,162 @@ suite("testHGVS", function () {
 
         for (const [hgvs, position] of [
             ["NM_000546.6:c.*1C>G", 7669607],       // First base of the 3' UTR
-            ["NM_000546.6:c.-29C>G", 7687376],      // Last base of exon 1
-            ["NM_000546.6:c.-29+5C>G", 7687371]]) {
-            assert.equal(await HGVS.createHGVSAnnotation(browser.genome, "chr17", position, 'G', 'C'), hgvs)
+            ["NM_000546.6:c.-29G>C", 7687376],      // Last base of exon 1
+            ["NM_000546.6:c.-29+5G>C", 7687371]]) {
+            const [ref, alt] = hgvs.endsWith("C>G") ? ['G', 'C'] : ['C', 'G']   // TP53 is on the - strand
+            assert.equal(await HGVS.createHGVSAnnotation(browser.genome, "chr17", position, ref, alt), hgvs)
             assert.equal((await HGVS.search(hgvs, browser)).start, position)
         }
+    })
+
+    // Single nucleotide variants with GRCh38 positions (1-based) from the ClinVar variant_summary file, covering both
+    // strands for each region of the transcript.
+    test("clinvar positions", async function () {
+
+        this.timeout(60000)
+
+        for (const [hgvs, chr, position] of [
+            // 5' UTR, on the far side of an intron from the coding sequence
+            ["NM_000059.4:c.-40G>A", "chr13", 32315667],     // BRCA2 +
+            ["NM_004985.5:c.-27C>T", "chr12", 25250766],     // KRAS -
+            // 5' UTR intron
+            ["NM_000059.4:c.-39-2A>G", "chr13", 32316420],   // BRCA2 +
+            ["NM_007294.4:c.-20+13C>T", "chr17", 43125258],  // BRCA1 -
+            // 3' UTR intron
+            ["NM_000455.5:c.*16+10G>A", "chr19", 1226673],   // STK11 +
+            ["NM_000256.3:c.*27-44C>A", "chr11", 47331760],  // MYBPC3 -
+            // Downstream of a transcript gap
+            ["NM_015691.5:c.1738C>T", "chrX", 10117422],     // WWC3 +
+            ["NM_152503.8:c.1076A>G", "chr20", 37155091],    // MROH8 -
+            ["NM_012234.7:c.*345G>A", "chr3", 72378041],     // RYBP -
+            // Non-coding transcripts
+            ["NR_046473.1:n.1050-132C>A", "chr14", 100836035],  // +
+            ["NR_047574.1:n.452-10G>A", "chr3", 194589845],     // +, downstream of a gap
+            ["NR_001566.3:n.408C>G", "chr3", 169764653]         // TERC -
+        ]) {
+            const result = await searchOn(chr, hgvs)
+            assert.equal(result.chr, chr, hgvs)
+            assert.equal(result.start, position - 1, hgvs)
+            assert.equal(result.end, position, hgvs)
+        }
+    })
+
+    // Each end of a range is mapped separately.  Ranges (1-based) are from the ClinVar variant_summary file.
+    test("ranges", async function () {
+
+        this.timeout(60000)
+
+        for (const [hgvs, chr, start, end] of [
+            // Intron to exon
+            ["NM_000548.5:c.2356-1_2356delinsTT", "chr16", 2074199, 2074200],    // TSC2 +
+            ["NM_007294.4:c.5278-35_5317del", "chr17", 43051078, 43051152],      // BRCA1 -
+            // 5' UTR to coding
+            ["NM_000179.3:c.-1_6delinsACCT", "chr2", 47783233, 47783239],        // MSH6 +
+            // Coding to 3' UTR intron
+            ["NM_000477.7:c.1825_*23+1delinsAAAAT", "chr4", 73420293, 73420322], // ALB +
+            // Non-coding transcript
+            ["NR_027928.2:n.3441-17_3441del", "chr22", 50571043, 50571060],
+            // In a repeat, the name is of the position furthest along the transcript.  The location is left aligned
+            ["NM_003073.5:c.363-14_363-3del", "chr22", 23800928, 23800939],      // SMARCB1 +
+            // A deletion-insertion is not moved
+            ["NM_003073.5:c.363-14_363-3delinsA", "chr22", 23800930, 23800941],
+            // Upstream of a transcript on the - strand, which ends at 1997842.  n.-1 is the next base.  The deletion
+            // is n.-7080 (2004922) to n.-1781 (1999623), left aligned by one base
+            ["NR_002196.3(H19):n.-7080_-1781del", "chr11", 1999622, 2004921]
+        ]) {
+            const result = await searchOn(chr, hgvs)
+            assert.equal(result.chr, chr, hgvs)
+            assert.equal(result.start, start - 1, hgvs)
+            assert.equal(result.end, end, hgvs)
+        }
+
+        // An uncertain range can not be located
+        assert.isOk((await HGVS.search("NM_000546.6:c.96+?_97-?del", browser)).message)
+        assert.isOk((await HGVS.search("NC_000017.11:g.7676154_?del", browser)).message)
+    })
+
+    // A substitution whose reference base differs from the genome is refused, the location is not the one intended.
+    test("reference base", async function () {
+
+        this.timeout(60000)
+
+        // TP53 is on the - strand, the genome has G at chr17:7676154
+        assert.equal((await HGVS.search("NM_000546.6:c.215C>G", browser)).start, 7676153)
+        for (const hgvs of ["NM_000546.6:c.215G>C", "TP53:c.215G>C", "NC_000017.11:g.7676154C>G"]) {
+            const result = await HGVS.search(hgvs, browser)
+            assert.isOk(result.message, hgvs)
+            assert.isUndefined(result.chr, hgvs)
+        }
+
+        // SHANK3, the transcript has C at c.1568 where the genome has T
+        const shank3 = await transcriptBrowser("NM_001372044.2", "chr22", 50672822, 50733212)
+        assert.equal((await HGVS.search("NM_001372044.2:c.1568C>G", shank3)).start, 50697557)
+        // The same by gene symbol and without a version, the transcript found for it has the differences
+        assert.equal((await HGVS.search("SHANK3:c.1568C>G", shank3)).start, 50697557)
+        assert.equal((await HGVS.search("NM_001372044:c.5020C>G", shank3)).start, 50730910)
+    })
+
+    // The base after the end of a transcript is not in it, the notation is genomic.  TP53 ends at chr17:7687490.
+    test("annotation past transcript end", async function () {
+
+        this.timeout(20000)
+
+        assert.isOk((await HGVS.createHGVSAnnotation(browser.genome, "chr17", 7687489, 'C', 'G')).startsWith("NM_000546.6:c.-142"))
+        assert.include(await HGVS.createHGVSAnnotation(browser.genome, "chr17", 7687490, 'C', 'G'), ":g.7687491")
+    })
+
+    // An intronic offset is counted from the last (+) or first (-) base of an exon.  Any other position is refused.
+    test("intron anchor", async function () {
+
+        this.timeout(60000)
+
+        // TP53, c.96 is the last base of an exon and c.97 the first base of the next
+        assert.equal((await HGVS.search("NM_000546.6:c.96+1", browser)).start, 7676380)
+        for (const hgvs of ["NM_000546.6:c.95+1", "NM_000546.6:c.98-2", "NM_000546.6:c.-30+5G>C"]) {
+            const result = await HGVS.search(hgvs, browser)
+            assert.isOk(result.message, hgvs)
+            assert.isUndefined(result.chr, hgvs)
+        }
+
+        // A position upstream of the transcript is not in an exon, the offset is a plain count of bases
+        assert.isOk((await HGVS.search("NM_000546.6:c.-300+200", browser)).chr)
+
+        // PHF6, the coding sequence ends at the end of an exon.  ClinVar names the intron c.*1098+1
+        assert.equal((await HGVS.search("NM_001015877.2:c.1098+1G>T", browser)).start, 134425330)
+        assert.isOk((await HGVS.search("NM_001015877.2:c.*1098+1G>T", browser)).message)
+    })
+
+    // Each term of a search is located separately, and a pasted en dash is read as a minus sign.  A term that is
+    // refused has a message
+    test("search terms", async function () {
+
+        this.timeout(60000)
+
+        let messages = []
+        let results = await search(browser, "NM_000546.6:c.215C>G NM_000546.6:c.97\u20132", messages)
+        assert.equal(results.length, 2)
+        assert.equal(results[0].start, 7676153)
+        assert.equal(results[1].start, 7676273)
+        assert.equal(messages.length, 0)
+
+        // The protein change at the end of a ClinVar name is ignored
+        results = await search(browser, "NM_000546.6(TP53):c.215C>G (p.Pro72Arg)", messages)
+        assert.equal(results.length, 1)
+        assert.equal(results[0].start, 7676153)
+
+        results = await search(browser, "NM_000546.6:c.215G>C", messages)
+        assert.isUndefined(results)
+        assert.equal(messages.length, 1)
+    })
+
+    // BRAF has a MANE Select and a MANE Plus Clinical transcript, a gene symbol refers to MANE Select (V600E).
+    test("gene symbol MANE Select", async function () {
+
+        this.timeout(20000)
+
+        assert.equal((await HGVS.search("BRAF:c.1799T>A", browser)).start, 140753335)
+        assert.equal((await HGVS.search("NM_001374258.1:c.1919T>A", browser)).start, 140753335)
+        assert.isOk((await HGVS.createHGVSAnnotation(browser.genome, "chr7", 140753335, 'A', 'T')).startsWith("NM_004333.6:c.1799"))
     })
 
     test("historical refseq", async function () {
@@ -206,6 +365,8 @@ suite("testHGVS", function () {
         assert.equal(result.chr, "chr1")
         assert.equal(result.start, 11966984)
 
+        // Position confirmed with VariantValidator.  UCSC's older refSeqHistorical.bb file has the wrong coding start
+        assert.equal((await HGVS.search("NM_000546.5:c.215C>G", browser)).start, 7676153)
     })
 
     test("create annotation", async function () {

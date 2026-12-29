@@ -252,8 +252,11 @@ class ResponsiveNavbar {
      * @returns {Promise<void>}
      */
     async doSearch(locus) {
-        const success = await this.browser.search(locus)
-        if (!success) {
+        const {found, messages} = await this.browser.searchWithMessages(locus)
+        if (messages.length > 0) {
+            // A term was recognized but refused, the message says why
+            this.browser.alert.present(new Error(messages.join("\n")))
+        } else if (!found) {
             this.browser.alert.present(new Error(`Unrecognized locus: <b> ${locus} </b>`))
         }
     }

@@ -489,7 +489,7 @@ class Genome {
         if (this.maneFeatureSource) {
             const feature = await this.maneFeatureSource.search(name)
             if (feature) {
-                return feature
+                return this.preferManeSelect(name, feature)
             }
         }
         if (!this.rsDBFeatureSource && this.config.rsdbURL) {
@@ -502,6 +502,28 @@ class Genome {
             }
         }
         return null
+    }
+
+    /**
+     * A gene symbol can match more than one MANE transcript (MANE Select and MANE Plus Clinical).  Prefer MANE Select.
+     */
+    async preferManeSelect(name, feature) {
+        const gene = feature.geneName2
+        const status = feature.maneStat
+        if (!gene || gene.toUpperCase() !== name.toUpperCase() || !status || status === "MANE Select") {
+            return feature
+        }
+        try {
+            const overlapping = await this.maneFeatureSource.getFeatures({
+                chr: feature.chr,
+                start: feature.start,
+                end: feature.end
+            })
+            return (overlapping || []).find(f => f.geneName2 === gene && f.maneStat === "MANE Select") || feature
+        } catch (e) {
+            console.error("Error fetching MANE transcript", e)
+            return feature
+        }
     }
 
     /**
@@ -520,13 +542,18 @@ class Genome {
                 const start = position
                 const end = position + 1
                 const features = await this.maneFeatureSource.getFeatures({chr, start, end})
-                if (features) {
-                    for (const feature of features) {
-                        if (feature.start <= position && feature.end >= position) {
+                // Prefer MANE Select where a MANE Plus Clinical transcript also overlaps the position
+                let transcript = null
+                for (const feature of features || []) {
+                    if (feature.start <= position && feature.end > position) {
+                        if (feature.maneStat === "MANE Select") {
                             return feature
+                        } else if (!transcript) {
+                            transcript = feature
                         }
                     }
                 }
+                return transcript
             } catch (e) {
                 console.error("Error fetching MANE transcript", e)
             }
@@ -556,8 +583,10 @@ class Genome {
                 start: Math.max(0, transcript.start - 1),
                 end: transcript.end + 1
             })
-            const name = accession.toUpperCase()
-            return features.filter(f => f.txName && f.txName.toUpperCase() === name)
+            // The accession can be a gene symbol or have no version, also match the transcript found for it
+            const names = new Set([accession, transcript.id, transcript.name, transcript.ncbiId]
+                .filter(n => typeof n === 'string').map(n => n.toUpperCase()))
+            return features.filter(f => f.txName && names.has(f.txName.toUpperCase()))
         } catch (e) {
             console.error("Error fetching RefSeq differences", e)
             return null

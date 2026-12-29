@@ -1900,9 +1900,20 @@ class Browser {
      * @returns {Promise<boolean>}  true if found, false if not
      */
     async search(stringOrArray, init) {
+        return (await this.searchWithMessages(stringOrArray, init)).found
+    }
 
-        const loci = await search(this, stringOrArray)
-        return this.updateLoci(loci, init)
+    /**
+     * Search for the locus string.  As "search", also returns a message for each term that was recognized but
+     * could not be located reliably, an HGVS notation whose reference base does not match the genome for example.
+     *
+     * @returns {Promise<{found: boolean, messages: string[]}>}
+     */
+    async searchWithMessages(stringOrArray, init) {
+        const messages = []
+        const loci = await search(this, stringOrArray, messages)
+        const found = await this.updateLoci(loci, init)
+        return {found, messages}
     }
 
     async updateLoci(loci, init) {
