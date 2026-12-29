@@ -1,6 +1,8 @@
 import "./utils/mockObjects.js"
 import {igvxhr} from "../node_modules/igv-utils/src/index.js"
-import {loadGenbank} from "../js/gbk/genbankParser.js"
+import {loadGenbank, parseGenbank} from "../js/gbk/genbankParser.js"
+import GenbankFeatureSource from "../js/gbk/genbankFeatureSource.js"
+import StaticFeatureSource from "../js/feature/staticFeatureSource.js"
 import {assert} from 'chai'
 
 
@@ -43,6 +45,56 @@ suite("testGenbank", function () {
         const seq = await genbank.getSequence(genbank.chr, start, end)
         assert.equal(seq, expectedSequence)
 
+    })
+
+    test("quoted qualifiers", async function () {
+
+        const url = "test/data/gbk/pten_test.gbk"
+
+        const genbank = await loadGenbank(url)
+        assert.equal(genbank.features[0].getAttributeValue("gene"), "PTEN")
+        assert.equal(genbank.features[3].getAttributeValue("gene"), "RPL11P3")
+
+        const source = new GenbankFeatureSource({url})
+        await source.getFeatures({chr: "NT_030059", start: 0, end: 105338})
+        assert.equal(source.search("RPL11P3").start, 82042)
+    })
+
+    test("reverse strand locations", async function () {
+
+        // The first two joins are from the INSDC feature table documentation
+        const locations = [
+            "340..565",
+            "complement(join(2691..4571,4918..5163))",
+            "join(complement(4918..5163),complement(2691..4571))",
+            "complement(order(2691..4571,4918..5163))",
+            "complement(join(<2691..4571,4918..>5163))",
+            "complement(<345)"
+        ]
+        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+ACCESSION   TEST
+FEATURES             Location/Qualifiers
+${locations.map(loc => `     CDS             ${loc}
+                     /gene="abc"`).join("\n")}
+ORIGIN
+        1 acgtacgtac
+//
+`)
+        assert.deepEqual(features.map(f => [f.strand, f.start, f.end]), [
+            ["+", 339, 565],
+            ["-", 2690, 5163],
+            ["-", 2690, 5163],
+            ["-", 2690, 5163],
+            ["-", 2690, 5163],
+            ["-", 344, 345]
+        ])
+        for (const f of features.slice(1, 5)) {
+            assert.deepEqual(f.exons.map(e => [e.start, e.end]), [[2690, 4571], [4917, 5163]])
+        }
+
+        const source = new StaticFeatureSource({features})
+        const found = await source.getFeatures({chr: "TEST", start: 0, end: 6000})
+        assert.equal(found.length, locations.length)
     })
 
     /*
