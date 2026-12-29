@@ -55,7 +55,9 @@ class XMLHttpRequestLocal {
             const fd = fs.openSync(this.path, 'r');
             const tokens = rangeString.substring(6).split('-');
             const start = parseInt(tokens[0]);
-            const length = parseInt(tokens[1]) - start + 1;
+            // An open ended range ("bytes=100-") reads to the end of the file
+            const end = tokens[1] ? parseInt(tokens[1]) : fs.fstatSync(fd).size - 1;
+            const length = Math.max(0, end - start + 1);
             b = Buffer.alloc(length);
             const bytesRead = fs.readSync(fd, b, 0, length, start);
             fs.closeSync(fd);

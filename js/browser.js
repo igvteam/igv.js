@@ -8,6 +8,7 @@ import TrackView, {igv_axis_column_width} from "./trackView.js"
 import C2S from "./canvas2svg.js"
 import {getTrack, knownTrackTypes} from "./trackFactory.js"
 import XMLSession from "./session/igvXmlSession.js"
+import {resolveSessionURLs} from "./session/resolveSessionURLs.js"
 import GenomeUtils from "./genome/genomeUtils.js"
 import ReferenceFrame, {createReferenceFrameList} from "./referenceFrame.js"
 import {createColumn, doAutoscale} from "./util/igvUtils.js"
@@ -178,6 +179,10 @@ class Browser {
         for (let key of Object.keys(this.nucleotideColors)) {
             this.nucleotideColors[key.toLowerCase()] = this.nucleotideColors[key]
         }
+
+        // Search ClinVar for the variant in an alignment or coverage popup, which sends its HGVS notation to NCBI.
+        // Set once here and not from sessions, so a session cannot turn on requests the host page turned off.
+        this.clinvarLookup = config.clinvarLookup !== false
 
         this.doShowTrackLabels = config.showTrackLabels
 
@@ -433,7 +438,11 @@ class Browser {
             } else if (filename.endsWith("hub.txt")) {
                 return {reference: await loadHubGenomeConfig(urlOrFile)}
             } else {
-                return await igvxhr.loadJson(urlOrFile)
+                const session = await igvxhr.loadJson(urlOrFile)
+                if (session.urlsRelativeToSession && StringUtils.isString(options.url)) {
+                    resolveSessionURLs(session, options.url)
+                }
+                return session
             }
         } catch (error) {
             throw sessionLoadError(error instanceof LoadError ? error : new LoadError('session', urlOrFile, error))
@@ -1900,9 +1909,20 @@ class Browser {
      * @returns {Promise<boolean>}  true if found, false if not
      */
     async search(stringOrArray, init) {
+        return (await this.searchWithMessages(stringOrArray, init)).found
+    }
 
-        const loci = await search(this, stringOrArray)
-        return this.updateLoci(loci, init)
+    /**
+     * Search for the locus string.  As "search", also returns a message for each term that was recognized but
+     * could not be located reliably, an HGVS notation whose reference base does not match the genome for example.
+     *
+     * @returns {Promise<{found: boolean, messages: string[]}>}
+     */
+    async searchWithMessages(stringOrArray, init) {
+        const messages = []
+        const loci = await search(this, stringOrArray, messages)
+        const found = await this.updateLoci(loci, init)
+        return {found, messages}
     }
 
     async updateLoci(loci, init) {
