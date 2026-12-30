@@ -144,6 +144,10 @@ function parseFeatures(chr, dataWrapper) {
 
         if (nextLine.charAt(5) !== ' ') {
 
+            if (f) {
+                addLocQualifier(f, currentLocQualifier, chr)
+            }
+
             let featureType = nextLine.substring(5, 21).trim()
             f = {
                 chr: chr,
@@ -162,43 +166,7 @@ function parseFeatures(chr, dataWrapper) {
             if (tmp.length > 0)
 
                 if (tmp.charCodeAt(0) === 47) {   // 47 == '/'
-                    if (currentLocQualifier.charCodeAt(0) === 47) {
-                        let tokens = currentLocQualifier.split("=", 2)
-                        if (tokens.length > 1) {
-                            let keyName = tokens[0].length > 1 ? tokens[0].substring(1) : ""
-                            let value = stripQuotes(tokens[1])
-                            f.attributes[keyName] = value
-
-                        } else {
-                            // TODO -- don't know how to interpret, log?
-                        }
-                    } else {
-                        // Assumed to be a continuation of the location string.  There are many forms of this string,
-                        // igv only supports "join()"
-
-                        // Crude test for strand
-                        const strand = currentLocQualifier.includes("complement") ? "-" : "+"
-                        f.strand = strand
-
-                        // Operators can be nested and repeated, e.g. complement(join(<1..50,70..>90))
-                        const joinString = currentLocQualifier.replace(/join|order|complement|[()<>]/g, "")
-
-                        if (joinString.includes("..")) {
-                            const exons = createExons(joinString, chr, strand)
-                            const firstExon = exons[0]
-                            f.start = firstExon.start
-                            const lastExon = exons[exons.length - 1]
-                            f.end = lastExon.end
-                            if (exons.length > 1) {
-                                f.exons = exons
-                            }
-                        } else {
-                            // TODO Single locus for now, other forms possible
-                            //  const start = parseInt(joinString) - 1;const end = start + 1;
-                            f.start = parseInt(joinString) - 1
-                            f.end = f.start + 1
-                        }
-                    }
+                    addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
                 } else {
                     currentLocQualifier = currentLocQualifier + tmp
@@ -207,7 +175,59 @@ function parseFeatures(chr, dataWrapper) {
     }
     while (true)
 
+    if (f) {
+        addLocQualifier(f, currentLocQualifier, chr)
+    }
+
     return features
+}
+
+/**
+ * Add a complete location or qualifier, which can span several lines in the file, to a feature.
+ *
+ * @param f
+ * @param locQualifier - location string, or qualifier starting with "/"
+ * @param chr
+ */
+function addLocQualifier(f, locQualifier, chr) {
+
+    if (locQualifier.charCodeAt(0) === 47) {
+        let tokens = locQualifier.split("=", 2)
+        if (tokens.length > 1) {
+            let keyName = tokens[0].length > 1 ? tokens[0].substring(1) : ""
+            let value = stripQuotes(tokens[1])
+            f.attributes[keyName] = value
+
+        } else {
+            // TODO -- don't know how to interpret, log?
+        }
+    } else {
+        // Assumed to be a continuation of the location string.  There are many forms of this string,
+        // igv only supports "join()"
+
+        // Crude test for strand
+        const strand = locQualifier.includes("complement") ? "-" : "+"
+        f.strand = strand
+
+        // Operators can be nested and repeated, e.g. complement(join(<1..50,70..>90))
+        const joinString = locQualifier.replace(/join|order|complement|[()<>]/g, "")
+
+        if (joinString.includes("..")) {
+            const exons = createExons(joinString, chr, strand)
+            const firstExon = exons[0]
+            f.start = firstExon.start
+            const lastExon = exons[exons.length - 1]
+            f.end = lastExon.end
+            if (exons.length > 1) {
+                f.exons = exons
+            }
+        } else {
+            // TODO Single locus for now, other forms possible
+            //  const start = parseInt(joinString) - 1;const end = start + 1;
+            f.start = parseInt(joinString) - 1
+            f.end = f.start + 1
+        }
+    }
 }
 
 /**
