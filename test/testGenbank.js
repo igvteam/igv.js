@@ -97,6 +97,38 @@ ORIGIN
         assert.equal(found.length, locations.length)
     })
 
+    test("last qualifier", async function () {
+
+        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+ACCESSION   TEST
+FEATURES             Location/Qualifiers
+     source          1..6000
+                     /organism="abc"
+     gene            10..20
+                     /locus_tag="abc_1"
+     CDS             10..20
+                     /locus_tag="abc_1"
+                     /product="first line
+                     second line"
+     repeat_region   complement(30..40)
+     gene            50..60
+                     /gene="abc"
+                     /locus_tag="abc_2"
+ORIGIN
+        1 acgtacgtac
+//
+`)
+        assert.deepEqual(features.map(f => [f.type, f.strand, f.start, f.end]), [
+            ["gene", "+", 9, 20],
+            ["CDS", "+", 9, 20],
+            ["repeat_region", "-", 29, 40],
+            ["gene", "+", 49, 60]
+        ])
+        assert.deepEqual(features[0].attributes, {locus_tag: "abc_1"})
+        assert.isTrue(features[1].getAttributeValue("product").endsWith("second line"))
+        assert.deepEqual(features[3].attributes, {gene: "abc", locus_tag: "abc_2"})
+    })
+
     /*
         String chr = genbankParser.getChr();
         int start = 60;
