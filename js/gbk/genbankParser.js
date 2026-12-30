@@ -180,16 +180,10 @@ function parseFeatures(chr, dataWrapper) {
                         const strand = currentLocQualifier.includes("complement") ? "-" : "+"
                         f.strand = strand
 
-                        let joinString = currentLocQualifier.replace("join", "")
-                            .replace("order", "")
-                            .replace("complement", "")
-                            .replace("(", "")
-                            .replace(")", "")
+                        // Operators can be nested and repeated, e.g. complement(join(<1..50,70..>90))
+                        const joinString = currentLocQualifier.replace(/join|order|complement|[()<>]/g, "")
 
                         if (joinString.includes("..")) {
-                            joinString = joinString.replace("<", "")
-                                .replace(">", "")
-
                             const exons = createExons(joinString, chr, strand)
                             const firstExon = exons[0]
                             f.start = firstExon.start
@@ -260,7 +254,7 @@ function createExons(joinString, chr, strand) {
 
 function stripQuotes(value) {
     if (value.startsWith('"') && value.endsWith('"')) {
-        value = value.substring(1, value.length - 2)
+        value = value.substring(1, value.length - 1)
     }
     return value
 }
