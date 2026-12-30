@@ -9,7 +9,7 @@ import C2S from "./canvas2svg.js"
 import {getTrack, knownTrackTypes} from "./trackFactory.js"
 import XMLSession from "./session/igvXmlSession.js"
 import {resolveSessionURLs} from "./session/resolveSessionURLs.js"
-import {flattenPanels} from "./session/flattenPanels.js"
+import {flattenPanels, assignTrackOrder} from "./session/flattenPanels.js"
 import GenomeUtils from "./genome/genomeUtils.js"
 import ReferenceFrame, {createReferenceFrameList} from "./referenceFrame.js"
 import {createColumn, doAutoscale} from "./util/igvUtils.js"
@@ -574,12 +574,7 @@ class Browser {
             !(config.indexURL && isGoogleDriveURL(config.indexURL)))
 
         // Maintain track order unless explicitly set
-        let trackOrder = 1
-        for (let t of nonLocalTrackConfigurations) {
-            if (undefined === t.order) {
-                t.order = trackOrder++
-            }
-        }
+        assignTrackOrder(nonLocalTrackConfigurations)
 
         // Load a hidden track -- used to populate searchable database without creating a track
         const loadFailures = [...genome.loadFailures]
