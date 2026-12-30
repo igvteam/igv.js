@@ -136,7 +136,7 @@ function parseFeatures(chr, dataWrapper) {
 
         if (nextLine.length < 6) {
             if (errorCount < 10) {
-                console("Unexpected line in genbank file (skipping): " + nextLine)
+                console.warn("Unexpected line in genbank file (skipping): " + nextLine)
             }
             errorCount++
             continue
@@ -163,14 +163,19 @@ function parseFeatures(chr, dataWrapper) {
 
         } else {
             let tmp = nextLine.substring(21).trim()
-            if (tmp.length > 0)
+            if (tmp.length > 0) {
 
-                if (tmp.charCodeAt(0) === 47) {   // 47 == '/'
+                const isQualifier = currentLocQualifier.charCodeAt(0) === 47   // 47 == '/'
+
+                // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ..."
+                if (tmp.charCodeAt(0) === 47 && !(isQualifier && hasOpenQuote(currentLocQualifier))) {
                     addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
                 } else {
-                    currentLocQualifier = currentLocQualifier + tmp
+                    // Lines of a qualifier value are joined with a space, lines of a location are not
+                    currentLocQualifier = currentLocQualifier + (isQualifier ? " " : "") + tmp
                 }
+            }
         }
     }
     while (true)
@@ -192,10 +197,15 @@ function parseFeatures(chr, dataWrapper) {
 function addLocQualifier(f, locQualifier, chr) {
 
     if (locQualifier.charCodeAt(0) === 47) {
-        let tokens = locQualifier.split("=", 2)
-        if (tokens.length > 1) {
-            let keyName = tokens[0].length > 1 ? tokens[0].substring(1) : ""
-            let value = stripQuotes(tokens[1])
+        // Split at the first "=", the value can contain others
+        const idx = locQualifier.indexOf("=")
+        if (idx > 0) {
+            const keyName = locQualifier.substring(1, idx)
+            let value = stripQuotes(locQualifier.substring(idx + 1))
+            if (keyName === "translation") {
+                // A sequence, the line breaks are not word breaks
+                value = value.replace(/\s+/g, "")
+            }
             f.attributes[keyName] = value
 
         } else {
@@ -270,6 +280,24 @@ function createExons(joinString, chr, strand) {
 
     return exons
 
+}
+
+/**
+ * Return true if a qualifier has a quoted value that is not yet closed, i.e. it continues on the next line.
+ * A quote within a value is written as two quotes, so a complete value has an even number of them.
+ *
+ * @param qualifier - qualifier starting with "/", as read so far
+ */
+function hasOpenQuote(qualifier) {
+    const idx = qualifier.indexOf("=")
+    if (idx < 0 || qualifier.charAt(idx + 1) !== '"') {
+        return false
+    }
+    let count = 0
+    for (let i = idx + 1; i < qualifier.length; i++) {
+        if (qualifier.charAt(i) === '"') count++
+    }
+    return count % 2 === 1
 }
 
 function stripQuotes(value) {

@@ -125,8 +125,52 @@ ORIGIN
             ["gene", "+", 49, 60]
         ])
         assert.deepEqual(features[0].attributes, {locus_tag: "abc_1"})
-        assert.isTrue(features[1].getAttributeValue("product").endsWith("second line"))
+        assert.equal(features[1].getAttributeValue("product"), "first line second line")
         assert.deepEqual(features[3].attributes, {gene: "abc", locus_tag: "abc_2"})
+    })
+
+    test("qualifier values", async function () {
+
+        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+ACCESSION   TEST
+FEATURES             Location/Qualifiers
+     CDS             join(10..20,
+                     30..40)
+                     /note="a=b; c=d"
+                     /function="either this and
+                     /or that"
+                     /pseudo
+                     /codon_start=1
+                     /translation="MTAII
+                     KEIVS"
+     gene            50..60
+                     /gene="abc"
+ORIGIN
+        1 acgtacgtac
+//
+`)
+        assert.equal(features.length, 2)
+        assert.deepEqual(features[0].exons.map(e => [e.start, e.end]), [[9, 20], [29, 40]])
+        assert.deepEqual(features[0].attributes, {
+            note: "a=b; c=d",
+            function: "either this and /or that",
+            codon_start: "1",
+            translation: "MTAIIKEIVS"
+        })
+        assert.deepEqual(features[1].attributes, {gene: "abc"})
+    })
+
+    test("no ORIGIN section", async function () {
+
+        // The record ends with "//", a line shorter than a feature line
+        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+ACCESSION   TEST
+FEATURES             Location/Qualifiers
+     gene            50..60
+                     /gene="abc"
+//
+`)
+        assert.deepEqual(features.map(f => [f.start, f.end, f.attributes.gene]), [[49, 60, "abc"]])
     })
 
     /*
