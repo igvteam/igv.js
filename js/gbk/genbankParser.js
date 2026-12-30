@@ -58,8 +58,8 @@ function parseGenbank(data) {
     while (line && !line.startsWith("FEATURES"))
 
     const chr = accession || locus
-    const features = parseFeatures(chr, dataWrapper)
-    const sequence = parseSequence(dataWrapper)
+    const {features, endOfRecord} = parseFeatures(chr, dataWrapper)
+    const sequence = endOfRecord ? "" : parseSequence(dataWrapper)
 
     return new Genbank({chr, locus, accession, aliases, features, sequence})
 }
@@ -122,6 +122,8 @@ function parseFeatures(chr, dataWrapper) {
     let nextLine
     let errorCount = 0
     let f
+    let inFeatures = true
+    let endOfRecord = false
 
     do {
         nextLine = dataWrapper.nextLine()
@@ -132,6 +134,20 @@ function parseFeatures(chr, dataWrapper) {
 
         if (!nextLine || nextLine.startsWith("ORIGIN")) {
             break
+        }
+
+        if (nextLine.startsWith("//")) {
+            // A record without a sequence
+            endOfRecord = true
+            break
+        }
+
+        if (nextLine.charAt(0) !== ' ') {
+            // Another section, e.g. CONTIG.  The feature table is complete, skip to ORIGIN.
+            inFeatures = false
+        }
+        if (!inFeatures) {
+            continue
         }
 
         if (nextLine.length < 6) {
@@ -184,7 +200,11 @@ function parseFeatures(chr, dataWrapper) {
         addLocQualifier(f, currentLocQualifier, chr)
     }
 
-    return features
+    // Leave out features that have no location in this sequence, or one that igv cannot interpret
+    return {
+        features: features.filter(f => Number.isFinite(f.start) && Number.isFinite(f.end)),
+        endOfRecord
+    }
 }
 
 /**
@@ -224,12 +244,14 @@ function addLocQualifier(f, locQualifier, chr) {
 
         if (joinString.includes("..")) {
             const exons = createExons(joinString, chr, strand)
-            const firstExon = exons[0]
-            f.start = firstExon.start
-            const lastExon = exons[exons.length - 1]
-            f.end = lastExon.end
-            if (exons.length > 1) {
-                f.exons = exons
+            if (exons.length > 0) {
+                const firstExon = exons[0]
+                f.start = firstExon.start
+                const lastExon = exons[exons.length - 1]
+                f.end = lastExon.end
+                if (exons.length > 1) {
+                    f.exons = exons
+                }
             }
         } else {
             // TODO Single locus for now, other forms possible
@@ -253,6 +275,9 @@ function createExons(joinString, chr, strand) {
     const isNegative = joinString.includes("complement")
 
     for (const loci of lociArray) {
+        if (loci.includes(":")) {
+            continue   // A span of another sequence, e.g. J00194.1:100..202
+        }
         const tmp = loci.split("..")
         let exonStart = 0 // - (isNegative ? 0 : 1);
 

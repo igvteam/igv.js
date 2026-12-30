@@ -162,15 +162,69 @@ ORIGIN
 
     test("no ORIGIN section", async function () {
 
-        // The record ends with "//", a line shorter than a feature line
-        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+        // The record ends after the features, or after a CONTIG section, and another record follows
+        for (const contig of ["", "CONTIG      join(CP000001.1:1..5000,\n            CP000002.1:1..1000)\n"]) {
+            const {features, sequence} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
 ACCESSION   TEST
 FEATURES             Location/Qualifiers
      gene            50..60
                      /gene="abc"
+${contig}//
+LOCUS       TEST2 6000 bp DNA linear
+ACCESSION   TEST2
+FEATURES             Location/Qualifiers
+     gene            70..80
+                     /gene="def"
+ORIGIN
+        1 acgtacgtac
+//
+`)
+            assert.deepEqual(features.map(f => [f.start, f.end, f.attributes.gene]), [[49, 60, "abc"]])
+            assert.equal(sequence, "")
+        }
+    })
+
+    test("CONTIG before ORIGIN", async function () {
+
+        const {features, sequence} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+ACCESSION   TEST
+FEATURES             Location/Qualifiers
+     gene            50..60
+                     /gene="abc"
+CONTIG      join(CP000001.1:1..5000)
+ORIGIN
+        1 acgtacgtac
 //
 `)
         assert.deepEqual(features.map(f => [f.start, f.end, f.attributes.gene]), [[49, 60, "abc"]])
+        assert.equal(sequence, "acgtacgtac")
+    })
+
+    test("locations in another sequence", async function () {
+
+        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
+ACCESSION   TEST
+FEATURES             Location/Qualifiers
+     CDS             join(J00194.1:100..202,10..20,30..40)
+                     /gene="abc"
+     CDS             join(J00194.1:100..202,50..60)
+                     /gene="def"
+     CDS             J00194.1:100..202
+                     /gene="ghi"
+     variation       J00194.1:100
+     gene            70..80
+                     /gene="jkl"
+ORIGIN
+        1 acgtacgtac
+//
+`)
+        assert.deepEqual(features.map(f => [f.attributes.gene, f.start, f.end]), [
+            ["abc", 9, 40],
+            ["def", 49, 60],
+            ["jkl", 69, 80]
+        ])
+        assert.deepEqual(features[0].exons.map(e => [e.start, e.end]), [[9, 20], [29, 40]])
+        assert.isUndefined(features[1].exons)
     })
 
     /*
