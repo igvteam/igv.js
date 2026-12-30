@@ -58,14 +58,8 @@ function parseGenbank(data) {
     while (line && !line.startsWith("FEATURES"))
 
     const chr = accession || locus
-    const {features, nextLine} = parseFeatures(chr, dataWrapper)
-
-    // Skip any other section (e.g. CONTIG) to the sequence, or to the end of a record that has none
-    line = nextLine
-    while (line !== undefined && !line.startsWith("ORIGIN") && !line.startsWith("//")) {
-        line = dataWrapper.nextLine()
-    }
-    const sequence = line !== undefined && line.startsWith("ORIGIN") ? parseSequence(dataWrapper) : ""
+    const features = parseFeatures(chr, dataWrapper)
+    const sequence = parseSequence(dataWrapper)
 
     return new Genbank({chr, locus, accession, aliases, features, sequence})
 }
@@ -122,7 +116,7 @@ function parseSequence(dataWrapper) {
  */
 function parseFeatures(chr, dataWrapper) {
 
-    // Process features until the next section (e.g. "ORIGIN"), the end of the record, or the end of the file
+    //Process features until "ORIGIN" or end of file
     const features = []
     let currentLocQualifier
     let nextLine
@@ -136,14 +130,13 @@ function parseFeatures(chr, dataWrapper) {
             continue  // Not sure this is legal in a gbk file
         }
 
-        // A line starting in column 0 (ORIGIN, CONTIG, "//") ends the feature table
-        if (nextLine === undefined || !/\s/.test(nextLine.charAt(0))) {
+        if (!nextLine || nextLine.startsWith("ORIGIN")) {
             break
         }
 
         if (nextLine.length < 6) {
             if (errorCount < 10) {
-                console.warn("Unexpected line in genbank file (skipping): " + nextLine)
+                console("Unexpected line in genbank file (skipping): " + nextLine)
             }
             errorCount++
             continue
@@ -168,22 +161,16 @@ function parseFeatures(chr, dataWrapper) {
                 features.push(f)
             }
 
-        } else if (f) {
+        } else {
             let tmp = nextLine.substring(21).trim()
-            if (tmp.length > 0) {
+            if (tmp.length > 0)
 
-                const isQualifier = currentLocQualifier.startsWith("/")
-
-                // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ..."
-                const inQuotedValue = isQualifier && hasOpenQuote(currentLocQualifier)
-                if (tmp.startsWith("/") && !inQuotedValue) {
+                if (tmp.charCodeAt(0) === 47) {   // 47 == '/'
                     addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
                 } else {
-                    // Lines of a qualifier value are joined with a space, lines of a location are not
-                    currentLocQualifier = currentLocQualifier + (isQualifier ? " " : "") + tmp
+                    currentLocQualifier = currentLocQualifier + tmp
                 }
-            }
         }
     }
     while (true)
@@ -192,11 +179,7 @@ function parseFeatures(chr, dataWrapper) {
         addLocQualifier(f, currentLocQualifier, chr)
     }
 
-    // Leave out features that have no location in this sequence, or one that igv cannot interpret
-    return {
-        features: features.filter(f => f.start !== undefined),
-        nextLine
-    }
+    return features
 }
 
 /**
@@ -208,16 +191,11 @@ function parseFeatures(chr, dataWrapper) {
  */
 function addLocQualifier(f, locQualifier, chr) {
 
-    if (locQualifier.startsWith("/")) {
-        // Split at the first "=", the value can contain others
-        const idx = locQualifier.indexOf("=")
-        if (idx > 0) {
-            const keyName = locQualifier.substring(1, idx)
-            let value = stripQuotes(locQualifier.substring(idx + 1))
-            if (keyName === "translation") {
-                // A sequence, the line breaks are not word breaks
-                value = value.replace(/\s+/g, "")
-            }
+    if (locQualifier.charCodeAt(0) === 47) {
+        let tokens = locQualifier.split("=", 2)
+        if (tokens.length > 1) {
+            let keyName = tokens[0].length > 1 ? tokens[0].substring(1) : ""
+            let value = stripQuotes(tokens[1])
             f.attributes[keyName] = value
 
         } else {
@@ -227,20 +205,15 @@ function addLocQualifier(f, locQualifier, chr) {
         // Assumed to be a continuation of the location string.  There are many forms of this string,
         // igv only supports "join()"
 
-        // A complemented span of another sequence, e.g. complement(J00194.1:100..202), says nothing of the strand
-        // here.  Other spans of another sequence are left out by createExons.
-        const local = locQualifier.replace(/complement\([^(),]*:[^(),]*\)/g, "")
-
         // Crude test for strand
-        const strand = local.includes("complement") ? "-" : "+"
+        const strand = locQualifier.includes("complement") ? "-" : "+"
         f.strand = strand
 
         // Operators can be nested and repeated, e.g. complement(join(<1..50,70..>90))
-        const joinString = local.replace(/join|order|complement|[()<>]/g, "")
+        const joinString = locQualifier.replace(/join|order|complement|[()<>]/g, "")
 
-        // A single position is a span of one base
-        const exons = createExons(joinString, chr, strand)
-        if (exons.length > 0) {
+        if (joinString.includes("..")) {
+            const exons = createExons(joinString, chr, strand)
             const firstExon = exons[0]
             f.start = firstExon.start
             const lastExon = exons[exons.length - 1]
@@ -248,6 +221,11 @@ function addLocQualifier(f, locQualifier, chr) {
             if (exons.length > 1) {
                 f.exons = exons
             }
+        } else {
+            // TODO Single locus for now, other forms possible
+            //  const start = parseInt(joinString) - 1;const end = start + 1;
+            f.start = parseInt(joinString) - 1
+            f.end = f.start + 1
         }
     }
 }
@@ -265,9 +243,6 @@ function createExons(joinString, chr, strand) {
     const isNegative = joinString.includes("complement")
 
     for (const loci of lociArray) {
-        if (loci.includes(":")) {
-            continue   // A span of another sequence, e.g. J00194.1:100..202
-        }
         const tmp = loci.split("..")
         let exonStart = 0 // - (isNegative ? 0 : 1);
 
@@ -280,10 +255,6 @@ function createExons(joinString, chr, strand) {
         let exonEnd = exonStart + 1
         if (tmp.length > 1) {
             exonEnd = parseInt(tmp[1])
-        }
-
-        if (!Number.isFinite(exonStart) || !Number.isFinite(exonEnd)) {
-            continue   // A form of location that igv does not interpret
         }
 
         exons.push({
@@ -301,21 +272,9 @@ function createExons(joinString, chr, strand) {
 
 }
 
-/**
- * Return true if a qualifier has a quoted value that is not yet closed, i.e. it continues on the next line.
- * A quote within a value is written as two quotes, so a complete value has an even number of them.
- *
- * @param qualifier - qualifier starting with "/", as read so far
- */
-function hasOpenQuote(qualifier) {
-    const value = qualifier.substring(qualifier.indexOf("=") + 1)
-    return value.startsWith('"') && value.split('"').length % 2 === 0
-}
-
 function stripQuotes(value) {
     if (value.startsWith('"') && value.endsWith('"')) {
-        // A quote within a value is written as two quotes
-        value = value.substring(1, value.length - 1).replaceAll('""', '"')
+        value = value.substring(1, value.length - 1)
     }
     return value
 }

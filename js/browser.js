@@ -831,12 +831,7 @@ class Browser {
     async #createGenome(genomeConfig, initialLocus) {
         try {
             const genome = genomeConfig.gbkURL ?
-                await loadGenbank(genomeConfig.gbkURL).then(genbank => {
-                    if (!genbank.sequence) {
-                        throw Error("it has no sequence (ORIGIN section)")
-                    }
-                    return genbank
-                }).catch(error => {
+                await loadGenbank(genomeConfig.gbkURL).catch(error => {
                     throw new LoadError('genbank', genomeConfig.gbkURL, error)
                 }) :
                 await Genome.createGenome(genomeConfig, this)
