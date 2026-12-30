@@ -133,25 +133,24 @@ suite("testGenbank", function () {
                      30..40)
                      /note="a=b; c=d"
                      /function="either this and
-                     /or that"
+                     /or that, a ""quoted"" word and
+                     /codon_start=2 in the text"
                      /pseudo
                      /codon_start=1
                      /translation="MTAII
                      KEIVS"
      gene            50..60
-                     /note="3" deletion"
                      /gene="abc"
 `)
         assert.equal(features.length, 2)
         assert.deepEqual(features[0].exons.map(e => [e.start, e.end]), [[9, 20], [29, 40]])
         assert.deepEqual(features[0].attributes, {
             note: "a=b; c=d",
-            function: "either this and /or that",
+            function: 'either this and /or that, a "quoted" word and /codon_start=2 in the text',
             codon_start: "1",
             translation: "MTAIIKEIVS"
         })
-        // A quote that is not doubled does not take in the qualifiers that follow
-        assert.equal(features[1].attributes.gene, "abc")
+        assert.deepEqual(features[1].attributes, {gene: "abc"})
     })
 
     test("lines out of place", async function () {

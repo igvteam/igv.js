@@ -174,9 +174,8 @@ function parseFeatures(chr, dataWrapper) {
 
                 const isQualifier = currentLocQualifier.startsWith("/")
 
-                // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ...".  A line
-                // like /key=... starts a qualifier even so, in case a value has a quote that is not doubled.
-                const inQuotedValue = isQualifier && hasOpenQuote(currentLocQualifier) && !/^\/\w+=/.test(tmp)
+                // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ..."
+                const inQuotedValue = isQualifier && hasOpenQuote(currentLocQualifier)
                 if (tmp.startsWith("/") && !inQuotedValue) {
                     addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
@@ -315,7 +314,8 @@ function hasOpenQuote(qualifier) {
 
 function stripQuotes(value) {
     if (value.startsWith('"') && value.endsWith('"')) {
-        value = value.substring(1, value.length - 1)
+        // A quote within a value is written as two quotes
+        value = value.substring(1, value.length - 1).replaceAll('""', '"')
     }
     return value
 }
