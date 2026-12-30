@@ -312,27 +312,13 @@ class Call {
             if (!this.genotype) {
                 this._zygosity = 'unknown'
             } else {
-                let allVar = true  // until proven otherwise
-                let allRef = true
-                let noCall = false
-
-                for (let g of this.genotype) {
-                    if ('.' === g) {
-                        noCall = true
-                        break
-                    } else {
-                        if (g !== 0) allRef = false
-                        if (g === 0) allVar = false
-                    }
-                }
-                if (noCall) {
+                const first = this.genotype[0]
+                if (this.genotype.includes('.')) {
                     this._zygosity = 'nocall'
-                } else if (allRef) {
-                    this._zygosity = 'homref'
-                } else if (allVar) {
-                    this._zygosity = 'homvar'
+                } else if (this.genotype.some(g => g !== first)) {
+                    this._zygosity = 'hetvar'    // Includes two different alternate alleles, e.g. 1/2
                 } else {
-                    this._zygosity = 'hetvar'
+                    this._zygosity = first === 0 ? 'homref' : 'homvar'
                 }
             }
         }
