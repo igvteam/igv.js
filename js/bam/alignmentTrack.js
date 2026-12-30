@@ -127,7 +127,7 @@ class AlignmentTrack extends TrackBase {
                 this._groupByPositions.push(config.groupBy.substring(5))
             }
             else if (config.groupBy.startsWith("insertion:")) {
-                this._groupByInsertionPositions.push(config.groupBy.substring(5))
+                this._groupByInsertionPositions.push(config.groupBy.substring(10))
             }
             else if (config.groupBy.startsWith("tag:")) {
                 this._groupByTags.push(config.groupBy.substring(4))
@@ -787,7 +787,7 @@ class AlignmentTrack extends TrackBase {
             groupByMenuItems.push({key: `base:${groupByPos}`, label: `base:${groupByPos}`})
         }
         for (let groupByPos of this._groupByInsertionPositions) {
-            groupByMenuItems.push({key: `insertion:${groupByPos}`, label: `base:${groupByPos}`})
+            groupByMenuItems.push({key: `insertion:${groupByPos}`, label: `insertion:${groupByPos}`})
         }
 
         groupByMenuItems.push({key: 'tag', label: 'tag...'})
