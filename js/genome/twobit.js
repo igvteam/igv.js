@@ -140,17 +140,6 @@ class TwobitSequence {
             regionEnd = record.dnaSize
         }
 
-        const nBlocks = this._getOverlappingBlocks(
-            regionStart,
-            regionEnd,
-            record.nBlocks
-        )
-        const maskBlocks = this._getOverlappingBlocks(
-            regionStart,
-            regionEnd,
-            record.maskBlocks
-        )
-
         const baseBytesOffset = Math.floor(regionStart / 4)
         const start = record.packedPos + baseBytesOffset
         const size = Math.floor(regionEnd / 4) - baseBytesOffset + 1
@@ -158,25 +147,29 @@ class TwobitSequence {
         const baseBytesArrayBuffer = await igvxhr.loadArrayBuffer(this.url, buildOptions(this.config, {range: {start, size}}))
         const baseBytes = new Uint8Array(baseBytesArrayBuffer)
 
+        // Advance local indices without removing blocks from the cached record.
+        const {nBlocks, maskBlocks} = record
+        let nIndex = firstBlockEndingAfter(nBlocks, regionStart)
+        let maskIndex = firstBlockEndingAfter(maskBlocks, regionStart)
+        let nBlock = nBlocks[nIndex]
+        let maskBlock = maskBlocks[maskIndex]
+
         let sequenceBases = ''
         for (let genomicPosition = regionStart; genomicPosition < regionEnd; genomicPosition += 1) {
 
-            // function checks if  we are currently masked
-
-            while (maskBlocks.length && maskBlocks[0].end <= genomicPosition) {
-                maskBlocks.shift()
+            while (maskBlock && maskBlock.end <= genomicPosition) {
+                maskBlock = maskBlocks[++maskIndex]
             }
-            const baseIsMasked = maskBlocks[0] && maskBlocks[0].start <= genomicPosition && maskBlocks[0].end > genomicPosition
-
+            const baseIsMasked = maskBlock && maskBlock.start <= genomicPosition
 
             // process the N block if we have one.  Masked "N" ("n")  is not supported
-            if (nBlocks[0] && genomicPosition >= nBlocks[0].start && genomicPosition < nBlocks[0].end) {
-                const currentNBlock = nBlocks.shift()
-                while (genomicPosition < currentNBlock.end && genomicPosition < regionEnd) {
+            if (nBlock && genomicPosition >= nBlock.start && genomicPosition < nBlock.end) {
+                while (genomicPosition < nBlock.end && genomicPosition < regionEnd) {
                     sequenceBases += 'N'
                     genomicPosition++
                 }
                 genomicPosition--
+                nBlock = nBlocks[++nIndex]
             } else {
                 const bytePosition = Math.floor(genomicPosition / 4) - baseBytesOffset
                 const subPosition = genomicPosition % 4
@@ -382,36 +375,25 @@ class TwobitSequence {
         return this.metaIndex.get(seqName)
     }
 
-    /**
-     * Return blocks overlapping the genome region [start, end]
-     *
-     * TODO -- optimize this, currently it uses linear search
-     * * *
-     * @param start
-     * @param end
-     * @param blocks
-     * @returns {*[]}
-     * @private
-     */
-    _getOverlappingBlocks(start, end, blocks) {
-
-        const overlappingBlocks = []
-        for (let block of blocks) {
-            if (block.start > end) {
-                break
-            } else if (block.end <= start) {
-                continue
-            } else {
-                overlappingBlocks.push(block)
-            }
-        }
-        return overlappingBlocks
-    }
-
     async _loadBinaryBuffer(start, size) {
         const arrayBuffer = await igvxhr.loadArrayBuffer(this.url, buildOptions(this.config, {range: {start, size}}))
         return new BinaryParser(new DataView(arrayBuffer), this.littleEndian)
     }
+}
+
+// N blocks and mask blocks each form ordered, disjoint runs.
+function firstBlockEndingAfter(blocks, start) {
+    let lo = 0
+    let hi = blocks.length
+    while (lo < hi) {
+        const mid = Math.floor((lo + hi) / 2)
+        if (blocks[mid].end <= start) {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    return lo
 }
 
 /**
