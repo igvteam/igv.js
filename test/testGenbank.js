@@ -139,6 +139,7 @@ suite("testGenbank", function () {
                      /translation="MTAII
                      KEIVS"
      gene            50..60
+                     /note="3" deletion"
                      /gene="abc"
 `)
         assert.equal(features.length, 2)
@@ -149,7 +150,21 @@ suite("testGenbank", function () {
             codon_start: "1",
             translation: "MTAIIKEIVS"
         })
-        assert.deepEqual(features[1].attributes, {gene: "abc"})
+        // A quote that is not doubled does not take in the qualifiers that follow
+        assert.equal(features[1].attributes.gene, "abc")
+    })
+
+    test("lines out of place", async function () {
+
+        // A line before the first feature, and lines indented with tabs
+        const {features} = parseRecord(`                     continued header
+     gene            50..60
+\t\t/gene="abc"
+     gene            70..80
+                     /gene="def"
+`)
+        assert.deepEqual(features.map(f => [f.start, f.end]), [[49, 60], [69, 80]])
+        assert.equal(features[1].attributes.gene, "def")
     })
 
     test("end of the feature table", async function () {
@@ -184,6 +199,8 @@ suite("testGenbank", function () {
      variation       J00194.1:100
      variation       join(J00194.1:100,65)
                      /gene="mno"
+     CDS             join(complement(J00194.1:100..202),82..84,86..88)
+                     /gene="pqr"
      gene            70..80
                      /gene="jkl"
 `)
@@ -191,8 +208,10 @@ suite("testGenbank", function () {
             ["abc", 9, 40],
             ["def", 49, 60],
             ["mno", 64, 65],
+            ["pqr", 81, 88],
             ["jkl", 69, 80]
         ])
+        assert.equal(features[3].strand, "+")
         assert.deepEqual(features[0].exons.map(e => [e.start, e.end]), [[9, 20], [29, 40]])
         assert.isUndefined(features[1].exons)
     })

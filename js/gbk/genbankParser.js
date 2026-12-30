@@ -137,7 +137,7 @@ function parseFeatures(chr, dataWrapper) {
         }
 
         // A line starting in column 0 (ORIGIN, CONTIG, "//") ends the feature table
-        if (nextLine === undefined || nextLine.charAt(0) !== ' ') {
+        if (nextLine === undefined || !/\s/.test(nextLine.charAt(0))) {
             break
         }
 
@@ -168,14 +168,16 @@ function parseFeatures(chr, dataWrapper) {
                 features.push(f)
             }
 
-        } else {
+        } else if (f) {
             let tmp = nextLine.substring(21).trim()
             if (tmp.length > 0) {
 
                 const isQualifier = currentLocQualifier.startsWith("/")
 
-                // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ..."
-                if (tmp.startsWith("/") && !(isQualifier && hasOpenQuote(currentLocQualifier))) {
+                // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ...".  A line
+                // like /key=... starts a qualifier even so, in case a value has a quote that is not doubled.
+                const inQuotedValue = isQualifier && hasOpenQuote(currentLocQualifier) && !/^\/\w+=/.test(tmp)
+                if (tmp.startsWith("/") && !inQuotedValue) {
                     addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
                 } else {
@@ -226,12 +228,16 @@ function addLocQualifier(f, locQualifier, chr) {
         // Assumed to be a continuation of the location string.  There are many forms of this string,
         // igv only supports "join()"
 
+        // A complemented span of another sequence, e.g. complement(J00194.1:100..202), says nothing of the strand
+        // here.  Other spans of another sequence are left out by createExons.
+        const local = locQualifier.replace(/complement\([^(),]*:[^(),]*\)/g, "")
+
         // Crude test for strand
-        const strand = locQualifier.includes("complement") ? "-" : "+"
+        const strand = local.includes("complement") ? "-" : "+"
         f.strand = strand
 
         // Operators can be nested and repeated, e.g. complement(join(<1..50,70..>90))
-        const joinString = locQualifier.replace(/join|order|complement|[()<>]/g, "")
+        const joinString = local.replace(/join|order|complement|[()<>]/g, "")
 
         // A single position is a span of one base
         const exons = createExons(joinString, chr, strand)
