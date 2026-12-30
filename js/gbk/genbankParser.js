@@ -58,8 +58,14 @@ function parseGenbank(data) {
     while (line && !line.startsWith("FEATURES"))
 
     const chr = accession || locus
-    const {features, endOfRecord} = parseFeatures(chr, dataWrapper)
-    const sequence = endOfRecord ? "" : parseSequence(dataWrapper)
+    const {features, nextLine} = parseFeatures(chr, dataWrapper)
+
+    // Skip any other section (e.g. CONTIG) to the sequence, or to the end of a record that has none
+    line = nextLine
+    while (line !== undefined && !line.startsWith("ORIGIN") && !line.startsWith("//")) {
+        line = dataWrapper.nextLine()
+    }
+    const sequence = line !== undefined && line.startsWith("ORIGIN") ? parseSequence(dataWrapper) : ""
 
     return new Genbank({chr, locus, accession, aliases, features, sequence})
 }
@@ -116,14 +122,12 @@ function parseSequence(dataWrapper) {
  */
 function parseFeatures(chr, dataWrapper) {
 
-    //Process features until "ORIGIN" or end of file
+    // Process features until the next section (e.g. "ORIGIN"), the end of the record, or the end of the file
     const features = []
     let currentLocQualifier
     let nextLine
     let errorCount = 0
     let f
-    let inFeatures = true
-    let endOfRecord = false
 
     do {
         nextLine = dataWrapper.nextLine()
@@ -132,22 +136,9 @@ function parseFeatures(chr, dataWrapper) {
             continue  // Not sure this is legal in a gbk file
         }
 
-        if (!nextLine || nextLine.startsWith("ORIGIN")) {
+        // A line starting in column 0 (ORIGIN, CONTIG, "//") ends the feature table
+        if (nextLine === undefined || nextLine.charAt(0) !== ' ') {
             break
-        }
-
-        if (nextLine.startsWith("//")) {
-            // A record without a sequence
-            endOfRecord = true
-            break
-        }
-
-        if (nextLine.charAt(0) !== ' ') {
-            // Another section, e.g. CONTIG.  The feature table is complete, skip to ORIGIN.
-            inFeatures = false
-        }
-        if (!inFeatures) {
-            continue
         }
 
         if (nextLine.length < 6) {
@@ -181,10 +172,10 @@ function parseFeatures(chr, dataWrapper) {
             let tmp = nextLine.substring(21).trim()
             if (tmp.length > 0) {
 
-                const isQualifier = currentLocQualifier.charCodeAt(0) === 47   // 47 == '/'
+                const isQualifier = currentLocQualifier.startsWith("/")
 
                 // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ..."
-                if (tmp.charCodeAt(0) === 47 && !(isQualifier && hasOpenQuote(currentLocQualifier))) {
+                if (tmp.startsWith("/") && !(isQualifier && hasOpenQuote(currentLocQualifier))) {
                     addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
                 } else {
@@ -202,8 +193,8 @@ function parseFeatures(chr, dataWrapper) {
 
     // Leave out features that have no location in this sequence, or one that igv cannot interpret
     return {
-        features: features.filter(f => Number.isFinite(f.start) && Number.isFinite(f.end)),
-        endOfRecord
+        features: features.filter(f => f.start !== undefined),
+        nextLine
     }
 }
 
@@ -216,7 +207,7 @@ function parseFeatures(chr, dataWrapper) {
  */
 function addLocQualifier(f, locQualifier, chr) {
 
-    if (locQualifier.charCodeAt(0) === 47) {
+    if (locQualifier.startsWith("/")) {
         // Split at the first "=", the value can contain others
         const idx = locQualifier.indexOf("=")
         if (idx > 0) {
@@ -242,22 +233,16 @@ function addLocQualifier(f, locQualifier, chr) {
         // Operators can be nested and repeated, e.g. complement(join(<1..50,70..>90))
         const joinString = locQualifier.replace(/join|order|complement|[()<>]/g, "")
 
-        if (joinString.includes("..")) {
-            const exons = createExons(joinString, chr, strand)
-            if (exons.length > 0) {
-                const firstExon = exons[0]
-                f.start = firstExon.start
-                const lastExon = exons[exons.length - 1]
-                f.end = lastExon.end
-                if (exons.length > 1) {
-                    f.exons = exons
-                }
+        // A single position is a span of one base
+        const exons = createExons(joinString, chr, strand)
+        if (exons.length > 0) {
+            const firstExon = exons[0]
+            f.start = firstExon.start
+            const lastExon = exons[exons.length - 1]
+            f.end = lastExon.end
+            if (exons.length > 1) {
+                f.exons = exons
             }
-        } else {
-            // TODO Single locus for now, other forms possible
-            //  const start = parseInt(joinString) - 1;const end = start + 1;
-            f.start = parseInt(joinString) - 1
-            f.end = f.start + 1
         }
     }
 }
@@ -292,6 +277,10 @@ function createExons(joinString, chr, strand) {
             exonEnd = parseInt(tmp[1])
         }
 
+        if (!Number.isFinite(exonStart) || !Number.isFinite(exonEnd)) {
+            continue   // A form of location that igv does not interpret
+        }
+
         exons.push({
             chr: chr,
             start: exonStart,
@@ -314,15 +303,8 @@ function createExons(joinString, chr, strand) {
  * @param qualifier - qualifier starting with "/", as read so far
  */
 function hasOpenQuote(qualifier) {
-    const idx = qualifier.indexOf("=")
-    if (idx < 0 || qualifier.charAt(idx + 1) !== '"') {
-        return false
-    }
-    let count = 0
-    for (let i = idx + 1; i < qualifier.length; i++) {
-        if (qualifier.charAt(i) === '"') count++
-    }
-    return count % 2 === 1
+    const value = qualifier.substring(qualifier.indexOf("=") + 1)
+    return value.startsWith('"') && value.split('"').length % 2 === 0
 }
 
 function stripQuotes(value) {
