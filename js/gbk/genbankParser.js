@@ -172,16 +172,15 @@ function parseFeatures(chr, dataWrapper) {
             let tmp = nextLine.substring(21).trim()
             if (tmp.length > 0) {
 
-                const isQualifier = currentLocQualifier.startsWith("/")
-
                 // A line of a quoted value can start with '/', e.g. "... and" wrapped before "/or ..."
-                const inQuotedValue = isQualifier && hasOpenQuote(currentLocQualifier)
+                const inQuotedValue = currentLocQualifier.startsWith("/") && hasOpenQuote(currentLocQualifier)
                 if (tmp.startsWith("/") && !inQuotedValue) {
                     addLocQualifier(f, currentLocQualifier, chr)
                     currentLocQualifier = tmp
                 } else {
-                    // Lines of a qualifier value are joined with a space, lines of a location are not
-                    currentLocQualifier = currentLocQualifier + (isQualifier ? " " : "") + tmp
+                    // Lines of a quoted value are joined with a space.  Lines of a location, or of a value
+                    // that is not quoted, e.g. /transl_except=(pos:join(10..11,15..15),aa:TERM), are not.
+                    currentLocQualifier = currentLocQualifier + (inQuotedValue ? " " : "") + tmp
                 }
             }
         }

@@ -136,6 +136,8 @@ suite("testGenbank", function () {
                      /or that, a ""quoted"" word and
                      /codon_start=2 in the text"
                      /pseudo
+                     /transl_except=(pos:join(10..11,
+                     15..15),aa:TERM)
                      /codon_start=1
                      /translation="MTAII
                      KEIVS"
@@ -148,6 +150,7 @@ suite("testGenbank", function () {
             note: "a=b; c=d",
             function: 'either this and /or that, a "quoted" word and /codon_start=2 in the text',
             codon_start: "1",
+            transl_except: "(pos:join(10..11,15..15),aa:TERM)",
             translation: "MTAIIKEIVS"
         })
         assert.deepEqual(features[1].attributes, {gene: "abc"})
