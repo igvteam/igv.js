@@ -133,6 +133,24 @@ suite("test getState()", function () {
 
     })
 
+    test("bam track state - group by", async function () {
+
+        const config = {url: "test/data/bam/gstt1_sample.bam", indexed: false, groupBy: "strand"}
+        const track = new BAMTrack(config, browser)
+        assert.equal(track.getState().groupBy, "strand")
+
+        track.alignmentTrack.groupBy = "readOrder"
+        assert.equal(track.getState().groupBy, "readOrder")
+
+        // Selecting "none" in the track menu clears groupBy.  The value from the initial config should not come back.
+        track.alignmentTrack.groupBy = undefined
+        const state = track.getState()
+        assert.notProperty(state, "groupBy")
+
+        const restored = new BAMTrack(state, browser)
+        assert.isUndefined(restored.alignmentTrack.groupBy)
+    })
+
     test("vcf track state", async function () {
 
         const path = "test/data/vcf/example.vcf"

@@ -302,6 +302,11 @@ class BAMTrack extends TrackBase {
         // Alignment track
         Object.assign(config, this.alignmentTrack.getState())
 
+        // Selecting group by "none" clears groupBy.  Remove the value from the initial config so it is not restored.
+        if (undefined === this.alignmentTrack.groupBy) {
+            delete config.groupBy
+        }
+
         return config
     }
 
