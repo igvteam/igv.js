@@ -417,7 +417,9 @@ class VariantTrack extends TrackBase {
 
         if (this.colorBy && 'none' !== this.colorBy) {
 
-            const value = "AF" === this.colorBy ? v.alleleFreq() : v.getAttributeValue(this.colorBy)
+            // Features from a custom reader might not have alleleFreq()
+            const value = ("AF" === this.colorBy && typeof v.alleleFreq === "function") ?
+                v.alleleFreq() : v.getAttributeValue(this.colorBy)
             variantColor = value !== undefined ? this.getVariantColorTable(this.colorBy).getColor(value) : "gray"
 
         } else if (this.color) {

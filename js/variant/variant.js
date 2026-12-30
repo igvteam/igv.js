@@ -208,7 +208,7 @@ class Variant {
      * Total frequency of the alternate alleles.  AF has one value per alternate allele, "." if missing.
      */
     alleleFreq() {
-        const values = (this.getInfo("AF") || "").split(",").map(Number.parseFloat).filter(v => !isNaN(v))
+        const values = String(this.getInfo("AF") ?? "").split(",").map(Number.parseFloat).filter(v => !isNaN(v))
         return values.length > 0 ? values.reduce((sum, v) => sum + v, 0) : undefined
     }
 }
