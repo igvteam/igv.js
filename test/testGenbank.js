@@ -9,6 +9,16 @@ import {assert} from 'chai'
 //https://ftp.ncbi.nlm.nih.gov/genomes/archive/old_genbank/Fungi/Candida_dubliniensis_CD36_uid38659/FM992689.gbk
 suite("testGenbank", function () {
 
+    const ORIGIN = "ORIGIN\n        1 acgtacgtac\n//\n"
+
+    /**
+     * Parse a record with the given feature table, followed by the sequence or by another end of the record.
+     */
+    function parseRecord(featureTable, end = ORIGIN) {
+        return parseGenbank("LOCUS       TEST 6000 bp DNA linear\nACCESSION   TEST\n" +
+            "FEATURES             Location/Qualifiers\n" + featureTable + end)
+    }
+
     test("pten genbank", async function () {
 
         const url = "test/data/gbk/pten_test.gbk"
@@ -71,14 +81,8 @@ suite("testGenbank", function () {
             "complement(join(<2691..4571,4918..>5163))",
             "complement(<345)"
         ]
-        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
-ACCESSION   TEST
-FEATURES             Location/Qualifiers
-${locations.map(loc => `     CDS             ${loc}
+        const {features} = parseRecord(`${locations.map(loc => `     CDS             ${loc}
                      /gene="abc"`).join("\n")}
-ORIGIN
-        1 acgtacgtac
-//
 `)
         assert.deepEqual(features.map(f => [f.strand, f.start, f.end]), [
             ["+", 339, 565],
@@ -99,10 +103,7 @@ ORIGIN
 
     test("last qualifier", async function () {
 
-        const {features} = parseGenbank(`LOCUS       TEST 6000 bp DNA linear
-ACCESSION   TEST
-FEATURES             Location/Qualifiers
-     source          1..6000
+        const {features} = parseRecord(`     source          1..6000
                      /organism="abc"
      gene            10..20
                      /locus_tag="abc_1"
@@ -114,9 +115,6 @@ FEATURES             Location/Qualifiers
      gene            50..60
                      /gene="abc"
                      /locus_tag="abc_2"
-ORIGIN
-        1 acgtacgtac
-//
 `)
         assert.deepEqual(features.map(f => [f.type, f.strand, f.start, f.end]), [
             ["gene", "+", 9, 20],
@@ -125,8 +123,96 @@ ORIGIN
             ["gene", "+", 49, 60]
         ])
         assert.deepEqual(features[0].attributes, {locus_tag: "abc_1"})
-        assert.isTrue(features[1].getAttributeValue("product").endsWith("second line"))
+        assert.equal(features[1].getAttributeValue("product"), "first line second line")
         assert.deepEqual(features[3].attributes, {gene: "abc", locus_tag: "abc_2"})
+    })
+
+    test("qualifier values", async function () {
+
+        const {features} = parseRecord(`     CDS             join(10..20,
+                     30..40)
+                     /note="a=b; c=d"
+                     /function="either this and
+                     /or that, a ""quoted"" word and
+                     /codon_start=2 in the text"
+                     /pseudo
+                     /codon_start=1
+                     /translation="MTAII
+                     KEIVS"
+     gene            50..60
+                     /gene="abc"
+`)
+        assert.equal(features.length, 2)
+        assert.deepEqual(features[0].exons.map(e => [e.start, e.end]), [[9, 20], [29, 40]])
+        assert.deepEqual(features[0].attributes, {
+            note: "a=b; c=d",
+            function: 'either this and /or that, a "quoted" word and /codon_start=2 in the text',
+            codon_start: "1",
+            translation: "MTAIIKEIVS"
+        })
+        assert.deepEqual(features[1].attributes, {gene: "abc"})
+    })
+
+    test("lines out of place", async function () {
+
+        // A line before the first feature, and lines indented with tabs
+        const {features} = parseRecord(`                     continued header
+     gene            50..60
+\t\t/gene="abc"
+     gene            70..80
+                     /gene="def"
+`)
+        assert.deepEqual(features.map(f => [f.start, f.end]), [[49, 60], [69, 80]])
+        assert.equal(features[1].attributes.gene, "def")
+    })
+
+    test("end of the feature table", async function () {
+
+        const contig = "CONTIG      join(CP000001.1:1..5000,\n            CP000002.1:1..1000)\n"
+        const nextRecord = "LOCUS       TEST2 6000 bp DNA linear\nACCESSION   TEST2\n" + ORIGIN
+
+        // The end of the record, and the sequence expected
+        const ends = [
+            [contig + ORIGIN, "acgtacgtac"],
+            ["//\n" + nextRecord, ""],
+            [contig + "//\n" + nextRecord, ""],
+            ["", ""]
+        ]
+        for (const [end, expected] of ends) {
+            const {features, sequence} = parseRecord(`     gene            50..60
+                     /gene="abc"
+`, end)
+            assert.deepEqual(features.map(f => [f.start, f.end, f.attributes.gene]), [[49, 60, "abc"]])
+            assert.equal(sequence, expected)
+        }
+    })
+
+    test("locations in another sequence", async function () {
+
+        const {features} = parseRecord(`     CDS             join(J00194.1:100..202,10..20,30..40)
+                     /gene="abc"
+     CDS             join(J00194.1:100..202,50..60)
+                     /gene="def"
+     CDS             J00194.1:100..202
+                     /gene="ghi"
+     variation       J00194.1:100
+     variation       join(J00194.1:100,65)
+                     /gene="mno"
+     CDS             join(complement(J00194.1:100..202),82..84,86..88)
+                     /gene="pqr"
+     gene            70..80
+                     /gene="jkl"
+`)
+        assert.deepEqual(features.map(f => [f.attributes.gene, f.start, f.end]), [
+            ["abc", 9, 40],
+            ["def", 49, 60],
+            ["mno", 64, 65],
+            ["pqr", 81, 88],
+            ["jkl", 69, 80]
+        ])
+        assert.equal(features[3].strand, "+")
+        assert.deepEqual(features[0].exons.map(e => [e.start, e.end]), [[9, 20], [29, 40]])
+        assert.isUndefined(features[1].exons)
     })
 
     /*
