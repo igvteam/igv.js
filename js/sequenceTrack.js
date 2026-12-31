@@ -277,19 +277,22 @@ class SequenceTrack {
 
             if (this.frameTranslate) {
 
-                let y = SEQUENCE_HEIGHT + 2 * FRAME_BORDER
                 const translatedSequence = this.translateSequence(sequence)
 
                 for (let fNum = 0; fNum < translatedSequence.length; fNum++) {    // == 3, 1 for each frame
 
                     const aaSequence = translatedSequence[fNum]  // AA sequence for this frame
+                    // The first translated base is at the right edge on the reverse strand.
+                    const framePosition = sequenceBpStart + fNum + (this.reversed ? 2 : 0)
+                    const frame = ((framePosition % 3) + 3) % 3
+                    const y = SEQUENCE_HEIGHT + 2 * FRAME_BORDER + frame * (FRAME_HEIGHT + FRAME_BORDER)
 
                     for (let idx = 0; idx < aaSequence.length; idx++) {
 
-                        let color = 0 === idx % 2 ? 'rgb(160,160,160)' : 'rgb(224,224,224)'
                         const cv = aaSequence[idx]
 
                         const bpPos = sequenceBpStart + fNum + (idx * 3)
+                        let color = 0 === Math.floor(bpPos / 3) % 2 ? 'rgb(160,160,160)' : 'rgb(224,224,224)'
                         const bpOffset = bpPos - options.bpStart
                         const p0 = Math.floor(bpOffset / options.bpPerPixel)
                         const p1 = Math.floor((bpOffset + 3) / options.bpPerPixel)
@@ -316,7 +319,6 @@ class SequenceTrack {
                             IGVGraphics.strokeText(ctx, aaLabel, pc - (ctx.measureText(aaLabel).width / 2), y + 15)
                         }
                     }
-                    y += (FRAME_HEIGHT + FRAME_BORDER)
                 }
             }
         }
