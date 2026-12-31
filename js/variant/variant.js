@@ -23,8 +23,12 @@ class Variant {
         const infoStr = tokens[7]
         if (infoStr && infoStr !== '.') {
             for (let elem of infoStr.split(';')) {
-                var element = elem.split('=')
-                this.info[element[0]] = element[1]
+                const idx = elem.indexOf('=')    // The value can contain "=" as well, e.g. p.Leu5=
+                if (idx < 0) {
+                    this.info[elem] = undefined  // Flag, no value
+                } else {
+                    this.info[elem.substring(0, idx)] = elem.substring(idx + 1)
+                }
             }
         }
         this.init()
@@ -185,7 +189,8 @@ class Variant {
         if (this.info && infoKeys.length > 0) {
             fields.push({html: '<hr style="border-top: dotted 1px;border-color: #c9c3ba" />'})
             for (let key of infoKeys) {
-                fields.push({name: key, value: arrayToString(decodeURIComponent(this.info[key]))})
+                const value = this.info[key]
+                fields.push({name: key, value: value === undefined ? "true" : decodeValue(value)})
             }
         }
 
@@ -384,7 +389,7 @@ class Call {
             popupData.push('<hr/>')
         }
         for(let key of infoKeys) {
-            popupData.push({name: key, value: decodeURIComponent(this.info[key])})
+            popupData.push({name: key, value: decodeValue(this.info[key])})
         }
 
         return popupData
@@ -437,14 +442,18 @@ function determineType(ref, altAlleles) {
     }
 }
 
-function arrayToString(value, delim) {
-
-    if (delim === undefined) delim = ","
-
-    if (!(Array.isArray(value))) {
-        return value
-    }
-    return value.join(delim)
+/**
+ * Decode the percent-encoded characters of an INFO or FORMAT value.  A "%" that is not part of an encoding, as in a
+ * VarScan frequency (FREQ, "45.5%"), is left as is.
+ */
+function decodeValue(value) {
+    return value.replace(/(?:%[0-9A-Fa-f]{2})+/g, (encoded) => {
+        try {
+            return decodeURIComponent(encoded)
+        } catch (e) {
+            return encoded
+        }
+    })
 }
 
 
