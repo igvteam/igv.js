@@ -385,8 +385,6 @@ class TwobitSequence {
     /**
      * Return blocks overlapping the genome region [start, end]
      *
-     * TODO -- optimize this, currently it uses linear search
-     * * *
      * @param start
      * @param end
      * @param blocks
