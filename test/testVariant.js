@@ -321,6 +321,28 @@ suite("testVariant", function () {
         assert.deepEqual(colors.slice(-genotypes.length), genotypes.map(g => track[expected[g][1]]))
     })
 
+    test("Popup values", async function () {
+
+        const vcf = "##fileformat=VCFv4.2\n" +
+            "#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\ts1\n" +
+            "chr1\t100\t.\tA\tC\t.\tPASS\tDP=20;SOMATIC;HGVS=p.Leu5=;NOTE=a%3Db%3B 5%;BAD=%E9\tGT:FREQ:FT\t0/1:45.5%:q10%2Cs50\n"
+
+        const url = "data:," + encodeURIComponent(vcf)
+        const track = await Browser.prototype.createTrack.call(browser, {url, format: "vcf", indexed: false})
+        await track.postInit()
+        const [variant] = await track.getFeatures("chr1", 0, 200)
+
+        const popupData = track.popupData({genomicLocation: 99}, [variant, variant.calls[0]])
+        const value = (name) => popupData.find(d => name === d.name)?.value
+        assert.equal(value("DP"), "20")
+        assert.equal(value("SOMATIC"), "true")
+        assert.equal(value("HGVS"), "p.Leu5=")
+        assert.equal(value("NOTE"), "a=b; 5%")
+        assert.equal(value("BAD"), "%E9")
+        assert.equal(value("FREQ"), "45.5%")
+        assert.equal(value("FT"), "q10,s50")
+    })
+
     test("Packing with insertion", async function () {
 
         // chr14	105246530	.	G	GT	.	.	Gene=AKT1;MutationCDS=c.100G>GT;MutationAA=p.C3D
