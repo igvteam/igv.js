@@ -148,7 +148,7 @@ class InteractionTrack extends TrackBase {
 
         // Check for score or value
         if (this.hasValue === undefined && features && features.length > 0) {
-            this.hasValue = features[0].score !== undefined
+            this.hasValue = features.some(f => f.score !== undefined)
         }
 
         return features
@@ -720,7 +720,7 @@ class InteractionTrack extends TrackBase {
         if (features) {
             for (let f of features) {
                 const v = this.valueColumn ? f[this.valueColumn] : f.score
-                if (!Number.isNaN(v)) {
+                if (Number.isFinite(v)) {
                     max = Math.max(max, v)
                 }
             }
@@ -926,9 +926,11 @@ function getWGFeatures(allFeatures) {
     }
 
     const maxCount = this.maxWGCount
-    const nBins = maxScoreFeature && maxScoreFeature.score > 0 && totalFeatureCount > maxCount ? 5 : 1   // TODO make a function of total # of features & maxCount?
+    // Bins are on a log scale, which needs a maximum score > 1 (log > 0)
+    const canBin = maxScoreFeature && maxScoreFeature.score > 1
+    const nBins = canBin && totalFeatureCount > maxCount ? 5 : 1   // TODO make a function of total # of features & maxCount?
     const featuresPerBin = Math.floor(maxCount / nBins)
-    const binSize = maxScoreFeature && maxScoreFeature.score > 0 ? Math.log(maxScoreFeature.score) / nBins : Number.MAX_SAFE_INTEGER
+    const binSize = canBin ? Math.log(maxScoreFeature.score) / nBins : Number.MAX_SAFE_INTEGER
 
     let binnedFeatures = []
     let counts = []
@@ -942,7 +944,8 @@ function getWGFeatures(allFeatures) {
         if (chrFeatures) {
             for (let f of chrFeatures) {
                 if (!f.dup) {
-                    const bin = f.score ? Math.max(0, Math.min(nBins - 1, Math.floor(Math.log(f.score) / binSize))) : 0
+                    let bin = f.score ? Math.max(0, Math.min(nBins - 1, Math.floor(Math.log(f.score) / binSize))) : 0
+                    if (!Number.isFinite(bin)) bin = 0   // e.g. a negative score
                     if (binnedFeatures[bin].length < featuresPerBin) {
                         binnedFeatures[bin].push(makeWGFeature(f))
                     } else {

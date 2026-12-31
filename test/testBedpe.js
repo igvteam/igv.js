@@ -2,6 +2,7 @@ import "./utils/mockObjects.js"
 import FeatureSource from "../js/feature/featureSource.js"
 import FeatureFileReader from "../js/feature/featureFileReader.js"
 import {assert} from 'chai'
+import InteractionTrack from "../js/feature/interactionTrack.js"
 import {createGenome} from "./utils/MockGenome.js"
 
 const genome = createGenome()
@@ -171,6 +172,36 @@ suite("testBedpe", function () {
         assert.equal(features[0].start2, 817868)
         assert.equal(features[0].end2, 818368)
         assert.deepEqual(features.map(f => f.score), [1, 0.017371, undefined])
+    })
+
+    test("longrange track -- lines with and without a score", async function () {
+        const browser = {genome, on: () => {}, off: () => {}}
+        const track = new InteractionTrack({url: 'test/data/bedpe/longrange.txt', format: 'longrange'}, browser)
+
+        // The last line has no score, put it first
+        const features = (await track.getFeatures("chr1", 0, Number.MAX_SAFE_INTEGER)).reverse()
+        track.hasValue = undefined
+        track.featureSource = {getFeatures: async () => features}
+        await track.getFeatures("chr1", 0, Number.MAX_SAFE_INTEGER)
+        assert.isTrue(track.hasValue)
+
+        assert.deepEqual(track.doAutoscale(features), {min: 0, max: 1})
+    })
+
+    test("longrange track -- whole genome features, maximum score 1", async function () {
+        const browser = {genome, on: () => {}, off: () => {}}
+        const track = new InteractionTrack({url: 'test/data/bedpe/longrange.txt', format: 'longrange'}, browser)
+        const features = await track.getFeatures("chr1", 0, Number.MAX_SAFE_INTEGER)
+
+        const source = {genome, maxWGCount: 10000, getWGFeatures: track.featureSource.getWGFeatures}
+        assert.equal(source.getWGFeatures({chr1: features}).length, 3)
+
+        // More features than maxWGCount
+        source.maxWGCount = 2
+        assert.isAtMost(source.getWGFeatures({chr1: features}).length, 3)
+
+        // A negative score
+        assert.equal(source.getWGFeatures({chr1: [Object.assign({}, features[0], {score: -1})]}).length, 1)
     })
 
     test("alias", async function () {
