@@ -157,6 +157,22 @@ suite("testBedpe", function () {
         }
     })
 
+    test("longrange", async function () {
+        const featureSource = FeatureSource({
+                url: 'test/data/bedpe/longrange.txt',
+                format: 'longrange'
+            },
+            genome
+        )
+
+        const features = await featureSource.getFeatures({chr: "chr1", start: 0, end: Number.MAX_SAFE_INTEGER})
+        assert.equal(features.length, 3)
+
+        assert.equal(features[0].start2, 817868)
+        assert.equal(features[0].end2, 818368)
+        assert.deepEqual(features.map(f => f.score), [1, 0.017371, undefined])
+    })
+
     test("alias", async function () {
         const chr = "12"
         const start = 1

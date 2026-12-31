@@ -44,8 +44,8 @@ function decodeLongrange(tokens, header) {
     feature.start2 = Number.parseInt(positionParts[0])
     feature.end2 = Number.parseInt(positionParts[1])
 
-    if (locusParts.length > 1) {
-        feature.score = Number.parseFloat(locusParts[1])
+    if (col4parts.length > 1) {
+        feature.score = Number.parseFloat(col4parts[1])
     }
 
 
