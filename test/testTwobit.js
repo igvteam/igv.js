@@ -31,6 +31,12 @@ suite("testTwobit", function () {
         assert.equal(await twobit.readSequence("chr1", 47, 159), expectedSequence)
     })
 
+    test("twobit reads starting within a mask and at the end of an N block", async function () {
+        const twobit = new TwobitSequence({twoBitURL: "test/data/twobit/foo.2bit"})
+        assert.equal(await twobit.readSequence("chr1", 116, 136), "cacNNacCNctTGGACNCcC")
+        assert.equal(await twobit.readSequence("chr1", 121, 141), "acCNctTGGACNCcCaGGGa")
+    })
+
     // The table places an "R" at chr1:11 (1-based), replacing an "N", and a "Y" at chr1:50, which is a "T" and is
     // not replaced
     test("twobit with ambiguity table", async function () {
