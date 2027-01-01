@@ -41,6 +41,20 @@ suite("testFasta", function () {
         assert.equal(sequence, expectedSeqString)
     })
 
+    test("FastaSequence - Leading comment lines", async function () {
+
+        const fasta = new NonIndexedFasta({
+            fastaURL: "test/data/fasta/comments.fasta"
+        })
+        await fasta.init()
+
+        // No extra "undefined" chromosome from the comment lines
+        assert.deepEqual(fasta.chromosomeNames, ["chr1", "chr2"])
+        assert.equal(fasta.chromosomes.get("chr1").bpLength, 20)
+        assert.equal(await fasta.getSequence("chr1", 0, 20), "ACGTACGTACGGGTTTAAAC")
+        assert.equal(await fasta.getSequence("chr2", 0, 8), "TTTTGGGG")
+    })
+
     /**
      * Test "old" syntax partial fasta (pre multi-locus support)
      */
