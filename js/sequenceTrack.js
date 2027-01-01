@@ -43,7 +43,8 @@ class SequenceTrack {
         this.order = config.order || defaultSequenceTrackOrder
         this.ignoreTrackMenu = false
 
-        this.reversed = config.reversed === true
+        // "revealed" is a misspelling of "reversed" in sessions saved by earlier versions
+        this.reversed = config.reversed === true || config.revealed === true
         this.frameTranslate = config.frameTranslate === true
         this.height = this.frameTranslate ? TRANSLATED_HEIGHT : DEFAULT_HEIGHT
 
@@ -350,16 +351,36 @@ class SequenceTrack {
      * @returns {*|{}}
      */
     getState() {
-        const config = {
-            type: "sequence"
+
+        const state = {}
+
+        if (this.config.fastaURL) {
+            // This track has its own sequence.  Save what is needed to load it, without it the restored track would
+            // show the genome reference sequence.
+            for (const [key, value] of Object.entries(this.config)) {
+                if (!(key.startsWith("_") || value === undefined || typeof value === "function" || value instanceof Promise)) {
+                    state[key] = value
+                }
+            }
+            // "url" is the property checked for local and Google Drive files when saving and loading sessions
+            state.url = state.url || state.fastaURL
+            delete state.fastaURL
+            delete state.reversed
+            delete state.revealed
+            delete state.frameTranslate
         }
+
+        state.type = "sequence"
         if (this.order !== defaultSequenceTrackOrder) {
-            config.order = this.order
+            state.order = this.order
         }
         if (this.reversed) {
-            config.revealed = true
+            state.reversed = true
         }
-        return config
+        if (this.frameTranslate) {
+            state.frameTranslate = true
+        }
+        return state
     }
 
 }
