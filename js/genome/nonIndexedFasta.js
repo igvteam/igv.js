@@ -123,8 +123,8 @@ class NonIndexedFasta {
         let order = 0
         let current = {}
         for (let nextLine of lines) {
-            if (nextLine.startsWith("#") || nextLine.length === 0) {
-                // skip
+            if (nextLine.startsWith("#") || nextLine.startsWith(";") || nextLine.trim().length === 0) {
+                // skip comments (";" is the original FASTA comment character) and blank lines
             } else if (nextLine.startsWith(">")) {
                 // Start the next sequence
                 if (current.seq && current.seq.length > 0) {
