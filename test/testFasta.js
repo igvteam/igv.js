@@ -55,6 +55,18 @@ suite("testFasta", function () {
         assert.equal(await fasta.getSequence("chr2", 0, 8), "TTTTGGGG")
     })
 
+    test("FastaSequence - Leading blank lines", async function () {
+
+        // Empty lines, and lines of only whitespace
+        const fasta = new NonIndexedFasta({
+            fastaURL: "data:application/octet-stream;base64," + btoa("\n  \n\t\r\n>chr1\nACGT\n")
+        })
+        await fasta.init()
+
+        assert.deepEqual(fasta.chromosomeNames, ["chr1"])
+        assert.equal(await fasta.getSequence("chr1", 0, 4), "ACGT")
+    })
+
     /**
      * Test "old" syntax partial fasta (pre multi-locus support)
      */
