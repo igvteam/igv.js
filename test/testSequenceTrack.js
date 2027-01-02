@@ -4,6 +4,7 @@ import {assert} from "chai"
 import SequenceTrack from "../js/sequenceTrack.js"
 import IGVGraphics from "../js/igv-canvas.js"
 import {translationDict} from "../js/util/translationDict.js"
+import TrackBase from "../js/trackBase.js"
 
 suite("testSequenceTrack", function () {
     for (const reversed of [false, true]) {
@@ -47,4 +48,57 @@ suite("testSequenceTrack", function () {
             }
         })
     }
+
+    suite("session state", function () {
+
+        // Save a track as browser.toJSON does, and create a new one from the result
+        const save = track => JSON.parse(JSON.stringify(TrackBase.prepareConfigForSession(track.getState())))
+        const restore = track => new SequenceTrack(save(track), {})
+
+        test("default state", function () {
+            assert.deepEqual(save(new SequenceTrack({type: "sequence"}, {})), {type: "sequence"})
+        })
+
+        for (const reversed of [false, true]) {
+            for (const frameTranslate of [false, true]) {
+                test(`reversed = ${reversed}, frameTranslate = ${frameTranslate}`, function () {
+                    // Start from the opposite state, the menu items change the track and not its config
+                    const track = new SequenceTrack({type: "sequence", reversed: !reversed, frameTranslate: !frameTranslate}, {})
+                    track.reversed = reversed
+                    track.frameTranslate = frameTranslate
+
+                    const restored = restore(track)
+                    assert.equal(restored.reversed, reversed)
+                    assert.equal(restored.frameTranslate, frameTranslate)
+                    assert.equal(restored.height, track.computePixelHeight())
+                })
+            }
+        }
+
+        test("session saved with 'revealed'", function () {
+            const track = new SequenceTrack({type: "sequence", revealed: true}, {})
+            assert.isTrue(track.reversed)
+            assert.deepEqual(save(track), {type: "sequence", reversed: true})
+        })
+
+        for (const key of ["url", "fastaURL"]) {
+            test(`track with its own sequence (${key})`, async function () {
+                const browser = {genome: {getChromosomeName: name => name, getSequence: async () => "reference"}}
+                const config = {type: "sequence", name: "Other", [key]: "test/data/fasta/sliced.fasta", reversed: true}
+                const track = new SequenceTrack(config, browser)
+                track.reversed = false
+
+                const restored = new SequenceTrack(save(track), browser)
+                assert.equal(restored.name, "Other")
+                assert.isFalse(restored.reversed)
+                const {sequence} = await restored.getFeatures("chr1", 1000000, 1000010)
+                assert.equal(sequence, "GGGCACAGCC")
+            })
+        }
+
+        test("local file is saved by name", function () {
+            const track = new SequenceTrack({type: "sequence", url: new File([], "local.fa")}, {})
+            assert.deepEqual(save(track), {type: "sequence", file: "local.fa"})
+        })
+    })
 })
